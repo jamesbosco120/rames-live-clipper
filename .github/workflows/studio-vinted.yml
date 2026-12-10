@@ -46,11 +46,11 @@ jobs:
           if [ ${#VINTED_MOT_DE_PASSE} -ge 8 ]; then
             printf %s "$VINTED_MOT_DE_PASSE" | npx -y wrangler@4 secret put VINTED_MDP > /dev/null 2>&1 && echo "§ ✅ mot de passe rangé dans l'appli" || echo "§ ⚠ mot de passe pas rangé"
           else
-            echo "§ ⚠ secret VINTED_MOT_DE_PASSE absent ou trop court (8 signes mini) : l'appli reste fermée à tout le monde"
+            echo "§ ℹ pas de mot de passe (voulu) : porte « appareil », rien à taper"
           fi
           sleep 8
           h=$(curl -s https://studio-vinted.jamesbosco120.workers.dev/vinted)
-          echo "$h" | grep -q "Mot de passe" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
+          echo "$h" | grep -q "Studio Vinted" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
           c=$(curl -s -o /dev/null -w '%{http_code}' https://studio-vinted.jamesbosco120.workers.dev/vinted/api/tout)
           [ "$c" = 401 ] && echo "§ ✅ base fermée sans connexion" || { echo "§ ❌ base : réponse $c au lieu de 401"; exit 1; }
       - name: Ménage
