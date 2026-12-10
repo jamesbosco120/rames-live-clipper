@@ -1,0 +1,58 @@
+# Lanceur PUBLIC de « Studio Vinted – mise en ligne » (10/12/2026). Projet SÉPARÉ de Rafale (règle de James) :
+# son propre Worker Cloudflare « studio-vinted », sa base, son mot de passe.
+# Même modèle de sécurité que les autres lanceurs : lancement par le propriétaire seulement, aucune pull request ne lance
+# rien ; code et clés restent privés (code lu avec PRIVE_TOKEN) ; journal public filtré, aucun artifact.
+# Secrets DANS CE DÉPÔT : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, VINTED_MOT_DE_PASSE (jamais affichés).
+name: Studio Vinted – mise en ligne
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-vinted
+  cancel-in-progress: false
+
+jobs:
+  envoi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests puis envoi (journal filtré)
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VINTED_MOT_DE_PASSE: ${{ secrets.VINTED_MOT_DE_PASSE }}
+        run: |
+          set +e
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
+          ok=1; for f in test*.mjs; do node --test "$f" > /dev/null 2>&1 || { echo "§ ❌ test en échec : $f"; ok=0; }; done
+          [ $ok -eq 1 ] || exit 1
+          echo "§ ✅ tests verts"
+          npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
+          rm -f "$RUNNER_TEMP/d.log"
+          [ $code -eq 0 ] && echo "§ ✅ envoyé sur Cloudflare" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
+          if [ ${#VINTED_MOT_DE_PASSE} -ge 8 ]; then
+            printf %s "$VINTED_MOT_DE_PASSE" | npx -y wrangler@4 secret put VINTED_MDP > /dev/null 2>&1 && echo "§ ✅ mot de passe rangé dans l'appli" || echo "§ ⚠ mot de passe pas rangé"
+          else
+            echo "§ ⚠ secret VINTED_MOT_DE_PASSE absent ou trop court (8 signes mini) : l'appli reste fermée à tout le monde"
+          fi
+          sleep 8
+          h=$(curl -s https://studio-vinted.jamesbosco120.workers.dev/vinted)
+          echo "$h" | grep -q "Mot de passe" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
+          c=$(curl -s -o /dev/null -w '%{http_code}' https://studio-vinted.jamesbosco120.workers.dev/vinted/api/tout)
+          [ "$c" = 401 ] && echo "§ ✅ base fermée sans connexion" || { echo "§ ❌ base : réponse $c au lieu de 401"; exit 1; }
+      - name: Ménage
+        if: always()
+        run: rm -rf prive
