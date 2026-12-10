@@ -1,0 +1,53 @@
+# Lanceur PUBLIC « Tour QG – archive » (James, 10/12/2026) : la tour QG RAMES ne sert plus.
+# Coupe (ou rebranche) la reconstruction automatique des deux projets Cloudflare Pages reliés au cerveau :
+# qg-rames (la tour) et carte-rames (l'ancienne carte). RIEN n'est supprimé : sites, projets et code restent en place.
+# Lancement à la main par le propriétaire seulement. Journal filtré, aucun secret affiché.
+name: Tour QG – archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "couper = plus de reconstruction automatique ; rebrancher = comme avant"
+        type: choice
+        options: [couper, rebrancher]
+        default: couper
+
+permissions: {}
+
+jobs:
+  reglage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Réglage Cloudflare Pages (journal filtré)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          cat > "$RUNNER_TEMP/r.mjs" <<'JS'
+          const { CLOUDFLARE_API_TOKEN: jeton, CLOUDFLARE_ACCOUNT_ID: compte, ACTION } = process.env;
+          const actif = ACTION === "rebrancher";
+          const api = (nom, init) => fetch(`https://api.cloudflare.com/client/v4/accounts/${compte}/pages/projects/${nom}`,
+            { ...init, headers: { Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" } }).then((r) => r.json());
+          const etat = (p) => { const c = p?.source?.config || {}; return `auto=${c.deployments_enabled} production=${c.production_deployments_enabled} aperçus=${c.preview_deployment_setting}`; };
+          let rate = 0;
+          for (const nom of ["qg-rames", "carte-rames"]) {
+            const avant = await api(nom);
+            if (!avant.success) { console.log(`§ ❌ ${nom} : projet illisible`); rate = 1; continue; }
+            if (!avant.result.source) { console.log(`§ ✅ ${nom} : pas relié au dépôt, rien à couper`); continue; }
+            console.log(`§ ${nom} avant : ${etat(avant.result)}`);
+            const source = { ...avant.result.source, config: { ...avant.result.source.config,
+              deployments_enabled: actif, production_deployments_enabled: actif, preview_deployment_setting: actif ? "all" : "none" } };
+            const apres = await api(nom, { method: "PATCH", body: JSON.stringify({ source }) });
+            if (!apres.success) { console.log(`§ ❌ ${nom} : réglage refusé (${(apres.errors || []).map((e) => e.code).join(",")})`); rate = 1; continue; }
+            const relu = await api(nom);
+            console.log(`§ ✅ ${nom} après : ${etat(relu.result)}`);
+            if (relu.result?.source?.config?.production_deployments_enabled !== actif) rate = 1;
+          }
+          process.exit(rate);
+          JS
+          node "$RUNNER_TEMP/r.mjs"; code=$?; rm -f "$RUNNER_TEMP/r.mjs"; exit $code
