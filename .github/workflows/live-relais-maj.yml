@@ -66,9 +66,9 @@ jobs:
             sleep 8
           fi
           curl -s https://live-relais.jamesbosco120.workers.dev/ | grep -q "live-relais OK" && echo "§ ✅ le relais répond" || { echo "§ ❌ le relais ne répond pas"; exit 1; }
-          p=$(curl -s https://live-relais.jamesbosco120.workers.dev/twitch/autoriser)
-          if echo "$p" | grep -q "Autoriser sur Twitch"; then echo "§ ✅ page d'autorisation des sondages prête"
-          else echo "§ ⚠ sondages pas prêts : $(echo "$p" | grep -o '❌ [^<]*' | head -1 | cut -c1-160)"; fi
+          # 13/12 (audit sécurité) : la page d'autorisation Twitch demande une clé. Sans clé : 403 attendu.
+          c=$(curl -s -o /dev/null -w "%{http_code}" "https://live-relais.jamesbosco120.workers.dev/twitch/autoriser?k=essai")
+          [ "$c" = "403" ] && echo "§ ✅ page d'autorisation Twitch en ligne (clé exigée)" || echo "§ ⚠ page d'autorisation Twitch : réponse $c (403 attendu)"
           c=$(curl -s -o /dev/null -w "%{http_code}" "https://live-relais.jamesbosco120.workers.dev/titre?k=essai&jeu=gta")
           [ "$c" = "403" ] && echo "§ ✅ adresse /titre en ligne (clé exigée)" || echo "§ ⚠ adresse /titre : réponse $c (403 attendu)"
       - name: Ménage
