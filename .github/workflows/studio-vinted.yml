@@ -49,6 +49,8 @@ jobs:
           ok=1; for f in test*.mjs; do node --test "$f" > /dev/null 2>&1 || { echo "§ ❌ test en échec : $f"; ok=0; }; done
           [ $ok -eq 1 ] || exit 1
           echo "§ ✅ tests verts"
+          # 14/12 : le robot à jour, téléchargeable DANS le Studio (connexion obligatoire) pour les robots installés à la main.
+          (cd ../../outils/extension-vinted && zip -qr -X ../../vinted/worker/vinted-fichiers/vinted/robot-rames.zip . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*') && echo "§ ✅ zip du robot prêt" || { echo "§ ❌ zip du robot raté"; exit 1; }
           npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
           rm -f "$RUNNER_TEMP/d.log"
           [ $code -eq 0 ] && echo "§ ✅ envoyé sur Cloudflare" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
@@ -62,6 +64,8 @@ jobs:
           echo "$h" | grep -q "Studio Vinted" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
           c=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/api/tout)
           [ "$c" = 401 ] && echo "§ ✅ base fermée sans connexion" || { echo "§ ❌ base : réponse $c au lieu de 401"; exit 1; }
+          z=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/robot-rames.zip); h2=$(curl -s https://studio.ramesrd.com/vinted/robot-rames.zip | head -c 2)
+          [ "$h2" != "PK" ] && echo "§ ✅ zip du robot fermé sans connexion ($z)" || { echo "§ ❌ zip du robot ouvert sans connexion"; exit 1; }
       - name: Contrôle des abonnements (clé jetable, effacée à la fin)
         if: ${{ inputs.controle_abo }}
         working-directory: prive/vinted/worker
