@@ -1,0 +1,52 @@
+# Lanceur PUBLIC de « Relais – carnet et clés des touches » (13/12/2026, audit sécurité A2 + B3).
+# Le relais du live a son propre carnet Cloudflare, séparé de celui de Rafale. Ce lanceur : dit l'état, change la clé des
+# touches Stream Deck (l'ancienne reste acceptée jusqu'au ménage), annule, fait le ménage, et recopie chaque jour les
+# connexions YouTube rangées par Rafale. Sécurité : lancement par le propriétaire ou l'horloge seulement ; code privé
+# (PRIVE_TOKEN) ; le journal ne montre que des nombres (lignes « § »), jamais une clé ; aucun artifact.
+name: "Relais – carnet et clés des touches"
+
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+    inputs:
+      etape:
+        description: "etat, cles (nouvelle clé des touches), annuler-cles, menage (retire l'ancienne clé + vieilles entrées), youtube"
+        type: choice
+        options: [etat, cles, annuler-cles, menage, youtube]
+        default: etat
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-relais-maj
+  cancel-in-progress: false
+
+jobs:
+  carnet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+      - name: Étape (journal filtré)
+        working-directory: prive
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ETAPE: ${{ inputs.etape || 'youtube' }}
+        run: |
+          set +e
+          test -f publication/live/carnet.py || { echo "§ ❌ code privé inaccessible"; exit 1; }
+          python3 publication/live/carnet.py "$ETAPE" 2>/dev/null | grep '^§ '; code=${PIPESTATUS[0]}
+          [ "$ETAPE" = youtube ] || python3 publication/live/carnet.py etat 2>/dev/null | grep '^§ '
+          [ $code -eq 0 ] && echo "§ ✅ étape « $ETAPE » faite" || echo "§ ❌ étape « $ETAPE » pas faite"
+          exit $code
+      - name: Ménage
+        if: always()
+        run: rm -rf prive
