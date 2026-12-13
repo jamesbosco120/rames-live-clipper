@@ -12,6 +12,10 @@ on:
         description: "Après l'envoi : lire l'état des abonnements (anonyme) avec une clé jetable"
         type: boolean
         default: false
+      jeton_rafale:
+        description: "Créer la clé partagée Rafale ↔ Studio (mois offert), la poser dans les 2 Workers sans l'afficher, puis tester"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -75,6 +79,29 @@ jobs:
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo)
           [ "$c" = 404 ] && echo "§ ✅ contrôle refermé" || echo "§ ⚠ contrôle répond encore ($c)"
+      - name: Clé partagée Rafale ↔ Studio (jamais affichée) + essai du mois offert
+        if: ${{ inputs.jeton_rafale }}
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put RAFALE_STUDIO_JETON > /dev/null 2>&1 && echo "§ ✅ clé posée dans le Studio" || { echo "§ ❌ clé pas posée dans le Studio"; exit 1; }
+          printf %s "$k" | npx -y wrangler@4 secret put RAFALE_STUDIO_JETON --name rafale-dm > /dev/null 2>&1 && echo "§ ✅ clé posée dans Rafale (robot des messages)" || { echo "§ ❌ clé pas posée dans Rafale"; exit 1; }
+          sleep 12
+          U=https://studio.ramesrd.com/vinted/rafale/studio
+          c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer faux$k" -H "Content-Type: application/json" -d '{"ig_id":"10000","suit":true}' $U)
+          [ "$c" = 401 ] && echo "§ ✅ mauvaise clé refusée" || echo "§ ❌ mauvaise clé : réponse $c"
+          r=$(curl -s -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{"ig_id":"10000","suit":false}' $U)
+          echo "$r" | grep -q '"offert":false' && echo "$r" | grep -q "Abonne-toi" && echo "§ ✅ ne suit pas @rames_rd → refusé (abonne-toi d'abord)" || echo "§ ❌ cas « ne suit pas » inattendu"
+          ig="9$(date +%s)"
+          r=$(curl -s -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "{\"ig_id\":\"$ig\",\"suit\":true}" $U)
+          echo "$r" | grep -q '"offert":true' && echo "$r" | grep -q 'studio.ramesrd.com/vinted?offert=' && echo "§ ✅ suit @rames_rd → lien perso du mois offert (compte d'essai, lien non affiché)" || echo "§ ❌ cas « suit » inattendu"
+          r=$(curl -s -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "{\"ig_id\":\"$ig\",\"suit\":true}" $U)
+          echo "$r" | grep -q '"offert":true' && echo "§ ✅ 2e demande : nouveau lien (l'ancien est annulé, un seul lien en cours)" || echo "§ ℹ 2e demande : $(echo "$r" | grep -o '"offert":[a-z]*')"
+          unset k r
       - name: Ménage
         if: always()
         run: rm -rf prive
