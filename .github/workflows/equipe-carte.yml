@@ -1,0 +1,49 @@
+# Lanceur PUBLIC « Équipe Discord – carte » (13/12/2026) : toutes les 15 min, redessine l'image du tableau de bord SI les chiffres ont bougé.
+# Le dessin se fait ici (le plan gratuit de Cloudflare n'a pas le temps de calcul) ; le robot reçoit l'image et la pose dans Discord.
+# Journal public : lignes « § » seulement, aucun chiffre.
+name: Équipe Discord – carte
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: equipe-carte
+  cancel-in-progress: true
+
+jobs:
+  carte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Robot branché ?
+        id: pret
+        env:
+          J: ${{ secrets.DISCORD_EQUIPE_JETON }}
+        run: if [ -n "$J" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "§ ⏳ robot pas encore branché (secret absent)"; fi
+      - name: Code privé (clé cachée)
+        if: steps.pret.outputs.ok == '1'
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+          sparse-checkout: discord-equipe
+      - uses: actions/setup-node@v4
+        if: steps.pret.outputs.ok == '1'
+        with: { node-version: 22 }
+      - name: Dessin et envoi
+        if: steps.pret.outputs.ok == '1'
+        working-directory: prive/discord-equipe
+        env:
+          DISCORD_EQUIPE_JETON: ${{ secrets.DISCORD_EQUIPE_JETON }}
+        run: |
+          npm i --silent > /dev/null 2>&1 || { echo "§ ❌ outil de dessin pas installé"; exit 1; }
+          node envoi-carte.mjs
+      - name: Ménage
+        if: always()
+        run: rm -rf prive
