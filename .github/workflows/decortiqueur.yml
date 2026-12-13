@@ -48,6 +48,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          RAFALE_CLE_ROBOTS: ${{ secrets.RAFALE_CLE_ROBOTS }}   # 13/12 : clé des robots (audit sécurité), vide tant que James ne l'a pas posée
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           BOITE_MOT_DE_PASSE: ${{ secrets.BOITE_MOT_DE_PASSE }}
           RAMES_DRIVE_RELAY_URL: ${{ secrets.RAMES_DRIVE_RELAY_URL }}
