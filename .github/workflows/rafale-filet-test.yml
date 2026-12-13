@@ -42,6 +42,7 @@ jobs:
           PRIVE_TOKEN: ${{ secrets.PRIVE_TOKEN }}
           BRAIN_TOKEN: ${{ secrets.BRAIN_TOKEN }}
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          RAFALE_CLE_ROBOTS: ${{ secrets.RAFALE_CLE_ROBOTS }}   # 13/12 : clé des robots (audit sécurité), vide tant que James ne l'a pas posée
           RAMES_DRIVE_RELAY_URL: ${{ secrets.RAMES_DRIVE_RELAY_URL }}
           RAMES_DRIVE_RELAY_KEY: ${{ secrets.RAMES_DRIVE_RELAY_KEY }}
           ACTION: ${{ inputs.action }}

@@ -35,6 +35,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          RAFALE_CLE_ROBOTS: ${{ secrets.RAFALE_CLE_ROBOTS }}   # 13/12 (audit sécurité) : clé des robots, exigée par l'appli dès qu'elle est posée
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}       # 13/12 (audit sécurité) : signature des webhooks Meta
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public (à copier depuis rames-clip-factory)"; exit 1; }; done
@@ -50,9 +52,18 @@ jobs:
             [ -n "${!v}" ] || { echo "§ ⚠ secret $v absent : bouton YouTube pas encore prêt"; continue; }
             printf %s "${!v}" | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && echo "§ ✅ $v rangé dans l'appli" || echo "§ ⚠ $v pas rangé"
           done
+          # 13/12 (audit sécurité) : secrets de protection, posés seulement s'ils existent dans ce dépôt (jamais affichés).
+          # Sans eux l'appli marche comme avant ; avec eux elle exige la clé des robots et vérifie la signature de Meta.
+          for v in RAFALE_CLE_ROBOTS META_APP_SECRET; do
+            [ -n "${!v}" ] || { echo "§ ℹ secret $v pas encore créé (geste de James) : protection en attente"; continue; }
+            [ "$v" = RAFALE_CLE_ROBOTS ] && [ ${#RAFALE_CLE_ROBOTS} -lt 32 ] && { echo "§ ⚠ RAFALE_CLE_ROBOTS trop courte (32 signes au moins) : pas posée"; continue; }
+            printf %s "${!v}" | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && echo "§ ✅ $v rangé dans l'appli" || echo "§ ⚠ $v pas rangé"
+          done
           sleep 5
           h=$(curl -s https://rafale-dm.jamesbosco120.workers.dev/app)
           echo "$h" | grep -q "Mot de passe" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
+          c=$(curl -s -o /dev/null -w '%{http_code}' https://rafale-dm.jamesbosco120.workers.dev/stats)
+          [ "$c" = 403 ] && echo "§ ✅ chiffres fermés sans clé" || echo "§ ⚠ /stats : réponse $c au lieu de 403"
       - name: Ménage
         if: always()
         run: rm -rf prive
