@@ -1,0 +1,82 @@
+# Lanceur PUBLIC de « Équipe Discord – mise en ligne » (13/12/2026) : robot Discord « RAMES Équipe » (missions + tableau de bord).
+# Projet SÉPARÉ : Worker « rames-equipe », sa propre mémoire ; il LIT les chiffres du Studio par une liaison interne (lecture seule).
+# Le jeton du robot vient du secret GitHub DISCORD_EQUIPE_JETON (collé par James) et part directement dans Cloudflare : jamais affiché.
+# Journal public filtré : lignes « § » seulement, aucun chiffre de vente, aucun nom.
+name: Équipe Discord – mise en ligne
+
+on:
+  workflow_dispatch:
+    inputs:
+      reprise:
+        description: "Reprendre les anciennes missions (boutons) puis effacer les anciens messages"
+        type: boolean
+        default: false
+      carte:
+        description: "Redessiner tout de suite l'image du tableau de bord"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: equipe-discord
+  cancel-in-progress: false
+
+jobs:
+  envoi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests, envoi, branchement Discord (journal filtré)
+        working-directory: prive/discord-equipe
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DISCORD_EQUIPE_JETON: ${{ secrets.DISCORD_EQUIPE_JETON }}
+          REPRISE: ${{ inputs.reprise }}
+          CARTE: ${{ inputs.carte }}
+        run: |
+          set +e
+          U=https://rames-equipe.jamesbosco120.workers.dev
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
+          node --test test.mjs > /dev/null 2>&1 && echo "§ ✅ tests verts" || { echo "§ ❌ tests en échec"; exit 1; }
+          npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
+          if [ $code -ne 0 ]; then
+            echo "§ ❌ envoi refusé par Cloudflare (code $code)"
+            grep -qi "entrypoint" "$RUNNER_TEMP/d.log" && echo "§ ℹ cause : le Studio doit d'abord être remis en ligne (point d'entrée Equipe)"
+            grep -oE "\[code: [0-9]+\]" "$RUNNER_TEMP/d.log" | sort -u | sed 's/^/§ ℹ Cloudflare /'
+            rm -f "$RUNNER_TEMP/d.log"; exit 1
+          fi
+          rm -f "$RUNNER_TEMP/d.log"; echo "§ ✅ robot envoyé sur Cloudflare"
+          if [ -z "$DISCORD_EQUIPE_JETON" ]; then echo "§ ⏳ secret DISCORD_EQUIPE_JETON pas encore posé dans GitHub : robot en ligne mais pas branché"; exit 0; fi
+          printf '%s' "$DISCORD_EQUIPE_JETON" | npx -y wrangler@4 secret put DISCORD_JETON > /dev/null 2>&1 && echo "§ ✅ jeton du robot rangé dans Cloudflare" || { echo "§ ❌ jeton pas rangé"; exit 1; }
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s $U/sante | grep -q '"jeton":true' && break; sleep 5; done
+          curl -s $U/sante | grep -q '"jeton":true' && echo "§ ✅ le robot répond" || { echo "§ ❌ le robot ne répond pas"; exit 1; }
+          CLE=$(node -e 'import("./worker.mjs").then(async (w) => process.stdout.write(await w.cleService(process.env.DISCORD_EQUIPE_JETON, "admin")))')
+          echo "::add-mask::$CLE"
+          R=$(curl -s -X POST -H "Authorization: Bearer $CLE" $U/admin/installer)
+          node -e '
+            const r = JSON.parse(process.argv[1] || "{}"), o = (b) => (b ? "✅" : "❌");
+            if (!r.ok) { console.log("§ ❌ " + (r.message || "installation refusée")); process.exit(0); }
+            console.log(`§ ${o(r.commande)} commande /mission`); console.log(`§ ${o(r.adresse)} adresse des interactions acceptée par Discord`);
+            console.log(`§ ${o(r.serveur)} robot sur le serveur RAMES`); console.log(`§ ${o(r.salon_missions)} salon des missions visible`); console.log(`§ ${o(r.salon_tableau)} salon du tableau visible`);
+            if (r.salon_tableau) console.log(`§ ${o(r.tableau && r.epingle_seul)} tableau épinglé seul (${r.autres_desepingles || 0} autre(s) désépinglé(s)) · ${o(r.maj)} chiffres posés`);
+            if (!r.serveur || !r.salon_missions || !r.salon_tableau) console.log("§ ℹ invitation du robot : " + r.invitation);
+          ' "$R"
+          if [ "$REPRISE" = "true" ]; then
+            R=$(curl -s -X POST -H "Authorization: Bearer $CLE" $U/admin/reprise)
+            node -e 'const r = JSON.parse(process.argv[1] || "{}"); console.log(r.ok ? `§ ✅ reprise : ${r.reprises} mission(s) reprise(s), ${r.laissees} message(s) laissé(s), ${r.illisibles} illisible(s) · ${r.membres_trouves}/3 personnes trouvées` : "§ ❌ reprise : " + (r.message || "refusée"))' "$R"
+          fi
+          if [ "$CARTE" = "true" ]; then npm i --silent > /dev/null 2>&1 && FORCER=1 node envoi-carte.mjs; fi
+      - name: Ménage
+        if: always()
+        run: rm -rf prive
