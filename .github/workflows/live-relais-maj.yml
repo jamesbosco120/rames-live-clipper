@@ -7,6 +7,12 @@ name: "Live – relais : mise en ligne"
 
 on:
   workflow_dispatch:
+    inputs:
+      carnet:
+        description: "Carnet du relais : auto (celui en service), bascule (copie puis carnet à part), retour (revient au carnet partagé)"
+        type: choice
+        options: [auto, bascule, retour]
+        default: auto
 
 permissions:
   contents: read
@@ -37,12 +43,22 @@ jobs:
           TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          CARNET: ${{ inputs.carnet }}
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
-          t="test.mjs test-sondage.mjs"; [ -f test-titre.mjs ] && t="$t test-titre.mjs"
+          t="test.mjs test-sondage.mjs"; [ -f test-titre.mjs ] && t="$t test-titre.mjs"; [ -f test-touches.mjs ] && t="$t test-touches.mjs"
           node --test $t > /dev/null 2>&1 || { echo "§ ❌ tests du relais en échec : rien envoyé"; exit 1; }
           echo "§ ✅ tests verts"
+          # 13/12 (audit, A2) : le relais a son propre carnet. Le script privé choisit le carnet de cet envoi (nombres seulement dans le journal).
+          carnet() { python3 ../carnet.py "$@" 2>/dev/null | grep '^§ '; return ${PIPESTATUS[0]}; }
+          if [ -f ../carnet.py ]; then
+            case "${CARNET:-auto}" in
+              bascule) carnet copie || { echo "§ ❌ copie du carnet ratée : rien envoyé, rien changé"; exit 1; }; carnet toml wrangler.toml auto || exit 1 ;;
+              retour)  carnet retour || { echo "§ ❌ recopie vers le carnet partagé ratée : rien envoyé"; exit 1; }; carnet toml wrangler.toml partage || exit 1 ;;
+              *)       carnet toml wrangler.toml auto || { echo "§ ❌ carnet du relais illisible : rien envoyé"; exit 1; } ;;
+            esac
+          fi
           npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
           rm -f "$RUNNER_TEMP/d.log"
           [ $code -eq 0 ] && echo "§ ✅ relais envoyé sur Cloudflare" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
@@ -65,7 +81,9 @@ jobs:
               && echo "§ ✅ nouveau secret de l'appli Twitch posé dans le relais (clés des touches inchangées)" || echo "§ ❌ secret Twitch pas posé"
             sleep 8
           fi
-          curl -s https://live-relais.jamesbosco120.workers.dev/ | grep -q "live-relais OK" && echo "§ ✅ le relais répond" || { echo "§ ❌ le relais ne répond pas"; exit 1; }
+          acc=$(curl -s https://live-relais.jamesbosco120.workers.dev/)
+          echo "$acc" | grep -q "live-relais OK" && echo "§ ✅ le relais répond" || { echo "§ ❌ le relais ne répond pas"; exit 1; }
+          echo "$acc" | grep -q "carnet à part" && echo "§ ✅ le relais lit son carnet à part" || echo "§ ℹ le relais lit le carnet partagé avec Rafale"
           # 13/12 (audit sécurité) : la page d'autorisation Twitch demande une clé. Sans clé : 403 attendu.
           c=$(curl -s -o /dev/null -w "%{http_code}" "https://live-relais.jamesbosco120.workers.dev/twitch/autoriser?k=essai")
           [ "$c" = "403" ] && echo "§ ✅ page d'autorisation Twitch en ligne (clé exigée)" || echo "§ ⚠ page d'autorisation Twitch : réponse $c (403 attendu)"
