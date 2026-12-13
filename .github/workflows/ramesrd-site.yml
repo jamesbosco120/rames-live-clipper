@@ -1,0 +1,57 @@
+# Lanceur PUBLIC de « Site ramesrd.com – mise en ligne » (13/12/2026) : page de vente du Studio + robot, sur ramesrd.com.
+# Projet SÉPARÉ : son propre Worker « ramesrd-site », sans base ni secret ; ne touche ni Rafale, ni le relais, ni le Studio.
+# Même modèle de sécurité que les autres lanceurs : lancement par le propriétaire seulement ; code privé lu avec PRIVE_TOKEN ;
+# journal public filtré (lignes « § » seulement, codes d'erreur Cloudflare sans détail), aucun artifact.
+name: Site ramesrd.com – mise en ligne
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ramesrd-site
+  cancel-in-progress: false
+
+jobs:
+  envoi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests puis envoi (journal filtré)
+        working-directory: prive/site-ramesrd
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
+          node --test test.mjs > /dev/null 2>&1 && echo "§ ✅ tests verts" || { echo "§ ❌ tests en échec"; exit 1; }
+          npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
+          if [ $code -ne 0 ]; then
+            echo "§ ❌ envoi refusé par Cloudflare (code $code)"
+            grep -qi "dns record" "$RUNNER_TEMP/d.log" && echo "§ ℹ cause : un enregistrement DNS existe déjà sur le domaine"
+            grep -qiE "not authorized|authentication|permission" "$RUNNER_TEMP/d.log" && echo "§ ℹ cause : droits du jeton Cloudflare"
+            grep -oE "\[code: [0-9]+\]" "$RUNNER_TEMP/d.log" | sort -u | sed 's/^/§ ℹ Cloudflare /'
+            rm -f "$RUNNER_TEMP/d.log"; exit 1
+          fi
+          rm -f "$RUNNER_TEMP/d.log"
+          echo "§ ✅ envoyé sur Cloudflare"
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' https://ramesrd.com/); [ "$c" = 200 ] && break; sleep 10
+          done
+          curl -s https://ramesrd.com/ | grep -q "RAMES Studio" && echo "§ ✅ ramesrd.com répond" || { echo "§ ❌ ramesrd.com : réponse $c"; exit 1; }
+          w=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://www.ramesrd.com/)
+          [ "$w" = "301 https://ramesrd.com/" ] && echo "§ ✅ www redirige vers ramesrd.com" || echo "§ ⚠ www : $w"
+      - name: Ménage
+        if: always()
+        run: rm -rf prive
