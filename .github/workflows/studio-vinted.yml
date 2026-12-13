@@ -7,6 +7,11 @@ name: Studio Vinted – mise en ligne
 
 on:
   workflow_dispatch:
+    inputs:
+      controle_abo:
+        description: "Après l'envoi : lire l'état des abonnements (anonyme) avec une clé jetable"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,6 +58,23 @@ jobs:
           echo "$h" | grep -q "Studio Vinted" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
           c=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/api/tout)
           [ "$c" = 401 ] && echo "§ ✅ base fermée sans connexion" || { echo "§ ❌ base : réponse $c au lieu de 401"; exit 1; }
+      - name: Contrôle des abonnements (clé jetable, effacée à la fin)
+        if: ${{ inputs.controle_abo }}
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          sleep 10
+          curl -s -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo > "$RUNNER_TEMP/c.json"
+          python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ abonnement obligatoire :','oui' if j.get('obligatoire') else 'non');[print('§',c['compte'],': statut',c['statut'],'· ouvert' if c['ouvert'] else '· fermé','· mode lecture' if c['mode_lecture'] else '· écriture permise') for c in j.get('comptes',[])]" "$RUNNER_TEMP/c.json" 2>/dev/null || echo "§ ❌ contrôle illisible"
+          rm -f "$RUNNER_TEMP/c.json"
+          yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
+          sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo)
+          [ "$c" = 404 ] && echo "§ ✅ contrôle refermé" || echo "§ ⚠ contrôle répond encore ($c)"
       - name: Ménage
         if: always()
         run: rm -rf prive
