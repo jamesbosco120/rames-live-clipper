@@ -25,6 +25,11 @@ on:
         description: "Facultatif : clé publique RSA (PEM en base64) pour chiffrer le détail de la copie dans le journal public"
         type: string
         default: ""
+      prix_rl:
+        description: "Correction prix des pulls Ralph Lauren (James, 14/12, 16 h 34) : essai = liste sans rien écrire ; ecrire = correction"
+        type: choice
+        options: [non, essai, ecrire]
+        default: non
       jeton_rafale:
         description: "Créer la clé partagée Rafale ↔ Studio (mois offert), la poser dans les 2 Workers sans l'afficher, puis tester"
         type: boolean
@@ -127,6 +132,25 @@ jobs:
             rm -f "$RUNNER_TEMP/pub.pem"
           fi
           rm -f "$RUNNER_TEMP/cp.json"
+          yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
+          for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
+          [ "$c" = 404 ] && echo "§ ✅ porte refermée" || echo "§ ⚠ porte répond encore ($c)"
+      - name: Correction prix des pulls Ralph Lauren (clé jetable, effacée à la fin)
+        if: ${{ inputs.prix_rl == 'essai' || inputs.prix_rl == 'ecrire' }}
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MODE: ${{ inputs.prix_rl }}
+        run: |
+          set +e
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          corps=$(python3 -c "import json,os;print(json.dumps({'ecrire':os.environ['MODE']=='ecrire'}))")
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/rl.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" https://studio.ramesrd.com/vinted/controle/prix_rl); [ "$c" = 200 ] && break; done
+          # Journal PUBLIC : titres et prix de vente seulement (jamais de prix d'achat ni de pseudo).
+          python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ prix RL :','ÉCRIT' if j.get('ecrit') else 'essai (rien écrit)','· règle',j.get('regle'));[print('§ restock',r['compte'],'·',r['titre'],'· stock',r['stock'],'· vente',r['avant_vente'],'→',r['vente']) for r in j.get('restock',[])];[print('§',a['ou'],a['compte'],'·',a['titre'],'·',a['taille'],'·',a['avant'],'→',a['prix'],'€') for a in j.get('a_publier',[])];[print('§ EN LIGNE',a['compte'],'·',a['titre'],'·',a['prix'],'€','· À MONTER SUR VINTED' if a['a_monter'] else '· ok') for a in j.get('en_ligne',[])];print('§ contre-offres auto sous 100 € annulées :',j.get('contre_annulees'))" "$RUNNER_TEMP/rl.json" 2>/dev/null || echo "§ ❌ réponse illisible ($c)"
+          rm -f "$RUNNER_TEMP/rl.json"
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
           [ "$c" = 404 ] && echo "§ ✅ porte refermée" || echo "§ ⚠ porte répond encore ($c)"
