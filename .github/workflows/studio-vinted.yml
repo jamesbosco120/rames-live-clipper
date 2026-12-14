@@ -12,6 +12,15 @@ on:
         description: "Après l'envoi : lire l'état des abonnements (anonyme) avec une clé jetable"
         type: boolean
         default: false
+      copie_vendus:
+        description: "Copie des vendus bonnito_off → eleandra06 (James, 14/12) : essai = liste sans rien écrire ; ecrire = copie"
+        type: choice
+        options: [non, essai, ecrire]
+        default: non
+      cle_publique:
+        description: "Facultatif : clé publique RSA (PEM en base64) pour chiffrer le détail de la copie dans le journal public"
+        type: string
+        default: ""
       jeton_rafale:
         description: "Créer la clé partagée Rafale ↔ Studio (mois offert), la poser dans les 2 Workers sans l'afficher, puis tester"
         type: boolean
@@ -90,6 +99,32 @@ jobs:
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
           [ "$c" = 404 ] && echo "§ ✅ contrôle refermé" || echo "§ ⚠ contrôle répond encore ($c)"
+      - name: Copie des vendus bonnito_off → eleandra06 (clé jetable, effacée à la fin)
+        if: ${{ inputs.copie_vendus == 'essai' || inputs.copie_vendus == 'ecrire' }}
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MODE: ${{ inputs.copie_vendus }}
+          CLE_PUB: ${{ inputs.cle_publique }}
+        run: |
+          set +e
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          [ "$MODE" = ecrire ] && corps='{"ecrire":true}' || corps='{"ecrire":false}'
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/cp.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" https://studio.ramesrd.com/vinted/controle/copie); [ "$c" = 200 ] && break; done
+          # Journal PUBLIC : seulement titre · taille · stock · prix. Achat, fournisseur et lots : chiffrés pour la clé publique donnée (sinon pas affichés).
+          python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ copie :','ÉCRITE' if j.get('ecrit') else 'essai (rien écrit)','·',len(j.get('articles',[])),'articles ·',len(j.get('lots',[])),'lot(s)');[print('§ -',a['titre'],'·',a['taille'],'· stock',a['stock'],'·',a['prix'],'€ ·',a['photos'],'photo(s)','· achat connu' if a.get('achat') is not None else '· ACHAT MANQUANT') for a in j.get('articles',[])];[print('§ bonnito_off :',b['titre'],b['avant'],'→',b['apres']) for b in j.get('bonnito',[])]" "$RUNNER_TEMP/cp.json" 2>/dev/null || echo "§ ❌ copie illisible ($c)"
+          if [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
+            printf %s "$CLE_PUB" | base64 -d > "$RUNNER_TEMP/pub.pem"; ks=$(openssl rand -hex 32)
+            echo "§ CLE $(printf %s "$ks" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep | base64 -w0)"
+            echo "§ DETAIL $(openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$ks" -in "$RUNNER_TEMP/cp.json" | base64 -w0)"
+            rm -f "$RUNNER_TEMP/pub.pem"
+          fi
+          rm -f "$RUNNER_TEMP/cp.json"
+          yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
+          for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
+          [ "$c" = 404 ] && echo "§ ✅ porte refermée" || echo "§ ⚠ porte répond encore ($c)"
       - name: Clé partagée Rafale ↔ Studio (jamais affichée) + essai du mois offert
         if: ${{ inputs.jeton_rafale }}
         working-directory: prive/vinted/worker
