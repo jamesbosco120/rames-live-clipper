@@ -17,6 +17,10 @@ on:
         type: choice
         options: [non, essai, ecrire]
         default: non
+      copie_seul:
+        description: "Facultatif : ne copier QUE l'article dont le titre contient ce texte (ex. polo bear cheval)"
+        type: string
+        default: ""
       cle_publique:
         description: "Facultatif : clé publique RSA (PEM en base64) pour chiffrer le détail de la copie dans le journal public"
         type: string
@@ -107,11 +111,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           MODE: ${{ inputs.copie_vendus }}
           CLE_PUB: ${{ inputs.cle_publique }}
+          SEUL: ${{ inputs.copie_seul }}
         run: |
           set +e
           k=$(openssl rand -hex 32); echo "::add-mask::$k"
           printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
-          [ "$MODE" = ecrire ] && corps='{"ecrire":true}' || corps='{"ecrire":false}'
+          corps=$(python3 -c "import json,os;print(json.dumps({'ecrire':os.environ['MODE']=='ecrire','seul':os.environ.get('SEUL','')[:60]}))")
           for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/cp.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" https://studio.ramesrd.com/vinted/controle/copie); [ "$c" = 200 ] && break; done
           # Journal PUBLIC : seulement titre · taille · stock · prix. Achat, fournisseur et lots : chiffrés pour la clé publique donnée (sinon pas affichés).
           python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ copie :','ÉCRITE' if j.get('ecrit') else 'essai (rien écrit)','·',len(j.get('articles',[])),'articles ·',len(j.get('lots',[])),'lot(s)');[print('§ -',a['titre'],'·',a['taille'],'· stock',a['stock'],'·',a['prix'],'€ ·',a['photos'],'photo(s)','· achat connu' if a.get('achat') is not None else '· ACHAT MANQUANT') for a in j.get('articles',[])];[print('§ bonnito_off :',b['titre'],b['avant'],'→',b['apres']) for b in j.get('bonnito',[])]" "$RUNNER_TEMP/cp.json" 2>/dev/null || echo "§ ❌ copie illisible ($c)"
