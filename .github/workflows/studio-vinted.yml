@@ -30,6 +30,10 @@ on:
         type: choice
         options: [non, essai, ecrire]
         default: non
+      erreurs:
+        description: "Lire les dernières erreurs du mouchard du Studio (bug iPhone, 14/12, 17 h 36) : message, endroit, appareil ; jamais de titre ni de pseudo"
+        type: boolean
+        default: false
       jeton_rafale:
         description: "Créer la clé partagée Rafale ↔ Studio (mois offert), la poser dans les 2 Workers sans l'afficher, puis tester"
         type: boolean
@@ -154,6 +158,30 @@ jobs:
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
           [ "$c" = 404 ] && echo "§ ✅ porte refermée" || echo "§ ⚠ porte répond encore ($c)"
+      - name: Erreurs du mouchard (lecture seule)
+        if: ${{ inputs.erreurs }}
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set +e
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/er.json" -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/erreurs); [ "$c" = 200 ] && break; done
+          echo "§ réponse $c"
+          python3 - "$RUNNER_TEMP/er.json" <<'PY'
+          import json,sys,re
+          try: j=json.load(open(sys.argv[1]))
+          except Exception as e: print("§ illisible",e); sys.exit(0)
+          print("§ erreurs gardées :",j.get("total"))
+          for e in (j.get("erreurs") or [])[:25]:
+            ua=e.get("appareil") or ""; m=re.search(r"(iPhone OS [\d_]+|Android [\d.]+|Windows NT [\d.]+|Mac OS X [\d_]+)",ua); nav="Safari" if ("Safari" in ua and "Chrome" not in ua and "CriOS" not in ua) else ("Chrome" if ("Chrome" in ua or "CriOS" in ua) else "?")
+            pile=" | ".join([l.strip() for l in (e.get("pile") or "").splitlines()[:3]])
+            print("§", e.get("recu"), "·", e.get("type"), "·", (m.group(1) if m else "?"), nav, "· v", e.get("version"), "·", e.get("onglet"), "·", e.get("message"), "·", e.get("source") or "", "·", pile[:300])
+          PY
+          rm -f "$RUNNER_TEMP/er.json"
+          yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
       - name: Clé partagée Rafale ↔ Studio (jamais affichée) + essai du mois offert
         if: ${{ inputs.jeton_rafale }}
         working-directory: prive/vinted/worker
