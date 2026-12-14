@@ -2,7 +2,7 @@
 # son propre Worker Cloudflare « studio-vinted », sa base, son mot de passe.
 # Même modèle de sécurité que les autres lanceurs : lancement par le propriétaire seulement, aucune pull request ne lance
 # rien ; code et clés restent privés (code lu avec PRIVE_TOKEN) ; journal public filtré, aucun artifact.
-# Secrets DANS CE DÉPÔT : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, VINTED_MOT_DE_PASSE (jamais affichés).
+# Secrets DANS CE DÉPÔT : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, VINTED_MOT_DE_PASSE, GEMINI_CLE (facultatif : réponses informées) (jamais affichés).
 name: Studio Vinted – mise en ligne
 
 on:
@@ -43,6 +43,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VINTED_MOT_DE_PASSE: ${{ secrets.VINTED_MOT_DE_PASSE }}
+          GEMINI_CLE: ${{ secrets.GEMINI_CLE }}
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
@@ -58,6 +59,12 @@ jobs:
             printf %s "$VINTED_MOT_DE_PASSE" | npx -y wrangler@4 secret put VINTED_MDP > /dev/null 2>&1 && echo "§ ✅ mot de passe rangé dans l'appli" || echo "§ ⚠ mot de passe pas rangé"
           else
             echo "§ ℹ pas de mot de passe (voulu) : porte « appareil », rien à taper"
+          fi
+          # 14/12 : réponses informées (matière, mesures…) : la clé Gemini gratuite, si James l'a mise dans les secrets du dépôt.
+          if [ ${#GEMINI_CLE} -ge 20 ]; then
+            printf %s "$GEMINI_CLE" | npx -y wrangler@4 secret put GEMINI_CLE > /dev/null 2>&1 && echo "§ ✅ clé Gemini rangée (réponses informées actives)" || echo "§ ⚠ clé Gemini pas rangée"
+          else
+            echo "§ ℹ pas de clé Gemini : réponses informées par la description seulement"
           fi
           sleep 8
           h=$(curl -s https://studio.ramesrd.com/vinted)
