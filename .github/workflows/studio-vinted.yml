@@ -78,7 +78,7 @@ jobs:
           printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
           sleep 10
           curl -s -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo > "$RUNNER_TEMP/c.json"
-          python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ abonnement obligatoire :','oui' if j.get('obligatoire') else 'non');[print('§',c['compte'],': statut',c['statut'],'· ouvert' if c['ouvert'] else '· fermé','· mode lecture' if c['mode_lecture'] else '· écriture permise') for c in j.get('comptes',[])]" "$RUNNER_TEMP/c.json" 2>/dev/null || echo "§ ❌ contrôle illisible"
+          python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ abonnement obligatoire :','oui' if j.get('obligatoire') else 'non');[print('§',c['compte'],': statut',c['statut'],'· ouvert' if c['ouvert'] else '· fermé','· mode lecture' if c['mode_lecture'] else '· écriture permise',('· robot '+str(c['robot']['version'])+' vu il y a '+str(c['robot']['vu_il_y_a_min'])+' min · mode '+str(c['robot']['mode'])+' · choisi '+str(c['robot']['mode_choisi'])) if c.get('robot') else '· robot jamais vu') for c in j.get('comptes',[])]" "$RUNNER_TEMP/c.json" 2>/dev/null || echo "§ ❌ contrôle illisible"
           rm -f "$RUNNER_TEMP/c.json"
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo)
