@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin]
         default: non
 
 permissions:
@@ -226,6 +226,14 @@ jobs:
             print("§ serveur Hetzner :","✅ créé" if sv.get("ok") else "❌ "+str(sv.get("raison")),"·",sv.get("type") or "","·",sv.get("lieu") or "")
             if px.get("ligne"): open(os.environ["RUNNER_TEMP"]+"/ligne","w").write(px["ligne"])
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
+          elif q=="serveur_garde":
+            sv=j.get("serveur") or {}
+            print("§ proxy de test prêté au compte de test :","✅" if j.get("proxy_prete") else "❌ (commande 24 h trouvée : "+str(j.get("commande_trouvee"))+")","·",j.get("lieu_proxy") or "")
+            print("§ serveur Hetzner :","✅ "+("déjà allumé" if sv.get("deja") else "créé") if sv.get("ok") else "❌ "+str(sv.get("raison")),"·",sv.get("type") or "","·",sv.get("lieu") or "","· gardé jusqu'à",j.get("fin"))
+            open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
+          elif q=="serveur_fin":
+            print("§ serveur(s) supprimé(s) :",len(j.get("supprimes") or []),"· tous OK",all(x.get("ok") for x in j.get("supprimes") or []),"· restants",j.get("serveurs_apres"),"· clients Serveur payants",j.get("clients_serveur"))
+            print("§ comptes sur le robot serveur (états, nombres seulement) :",json.dumps(j.get("etats_robot") or {},ensure_ascii=False))
           elif q=="serveur_lire":
             h=j.get("hetzner") or {}; i=j.get("iproyal") or {}
             print("§ Hetzner : jeton",h.get("jeton"),"· accepté",h.get("accepte"),"· serveurs robot en marche",len(h.get("serveurs") or []))
@@ -248,6 +256,12 @@ jobs:
             rm -f "$RUNNER_TEMP/pub.pem"
           fi
           rm -f "$RUNNER_TEMP/ct.json"
+          if [ "$QUOI" = serveur_garde ] && [ -s "$RUNNER_TEMP/debut" ]; then
+            pret=""; for i in $(seq 1 36); do sleep 15; curl -s -o "$RUNNER_TEMP/f.json" -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{"supprimer":false}' https://studio.ramesrd.com/vinted/controle/serveur_fin
+              pret=$(python3 -c "import json,sys;j=json.load(open(sys.argv[1]));d=open(sys.argv[2]).read();p=j.get('pret_le') or '';print(p if p>=d and d else '')" "$RUNNER_TEMP/f.json" "$RUNNER_TEMP/debut" 2>/dev/null); [ -n "$pret" ] && break; done
+            [ -n "$pret" ] && echo "§ ✅ robot démarré sur le serveur : James peut connecter son compte de test" || echo "§ ⚠ pas encore de signal du robot (9 min) : relancer serveur_fin pour lire l'état, il supprime aussi"
+            rm -f "$RUNNER_TEMP/f.json" "$RUNNER_TEMP/debut"
+          fi
           if [ "$QUOI" = serveur_test ]; then
             if [ -s "$RUNNER_TEMP/ligne" ]; then L=$(cat "$RUNNER_TEMP/ligne"); rm -f "$RUNNER_TEMP/ligne"; echo "::add-mask::$L"
               IFS=: read -r PH PP PU PM <<< "$L"; echo "::add-mask::$PH"; [ -n "$PM" ] && echo "::add-mask::$PM"
