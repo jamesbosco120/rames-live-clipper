@@ -10,7 +10,7 @@ on:
       etape:
         description: "deployer = mettre en ligne ; puis test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat"
         type: choice
-        options: [deployer, test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat]
+        options: [deployer, test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat, ntfy_essai]
         default: deployer
 
 permissions:
