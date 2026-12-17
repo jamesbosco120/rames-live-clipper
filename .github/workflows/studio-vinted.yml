@@ -251,7 +251,7 @@ jobs:
             elif q=="gemini_retouches": print("§ retouches mises en file :",j.get("ajoutees"))
             elif q=="gemini_fin": print("§ serveur(s) supprimé(s) :",j.get("supprimes"),"· OK",j.get("tous_ok"),"· restants",j.get("restants"))
             else:
-              print("§ Gemini test : état",j.get("etat"),"· fenêtre ouverte",j.get("fenetre"),"· proxy",j.get("proxy"),"· serveurs",j.get("serveurs"),"·",j.get("message") or "")
+              print("§ Gemini test : état",j.get("etat"),"· fenêtre ouverte",j.get("fenetre"),"· le lien répond",j.get("lien_repond"),"· proxy",j.get("proxy"),"· serveurs",j.get("serveurs"),"·",j.get("message") or "")
               print("§ retouches : réussies",r.get("ok"),"· échecs",r.get("echec"),"· en file",r.get("attente"),"· secondes",r.get("secondes"))
               for x in j.get("journal") or []: print("§ journal",str(x.get("le",""))[5:16],x.get("evt"))
           elif q=="admin_garde":
