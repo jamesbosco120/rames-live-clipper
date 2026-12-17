@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente]
         default: non
 
 permissions:
@@ -205,6 +205,7 @@ jobs:
             for f in j.get("fiches",[]): print("§ prête à publier ·",f.get("titre"),"·",f.get("prix"),"€ ·",f.get("categorie"))
             print("§ fiches passées à publier :",len(j.get("fiches",[])))
           elif q=="ebay": print("§ annonces eBay mises dans la file du robot :",len(j.get("ajoutes",[])),"· déjà en file :",len(j.get("deja",[])))
+          elif q=="verif_vente": print("§ vente :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="gratuits": print("§ comptes en formule gratuite :",j.get("total"))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
