@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage]
+        options: [non, file, gratuits, stripe_menage, preparer]
         default: non
 
 permissions:
@@ -186,6 +186,9 @@ jobs:
           if q=="file":
             for r in j.get("robots",[]): print("§ robot",r.get("version"),"· mode",r.get("mode"),"· vu",r.get("vu_le"),"· capacités",r.get("capacites"))
             for f in j.get("fiches",[]): print("§",f.get("statut"),"·",f.get("titre"),"·",f.get("prix"),"€ · coef",f.get("coef"),"· mini",f.get("mini"),"·",f.get("photos"),"photo(s) · refaites",f.get("photos_refaites"),"· prêtes",f.get("photos_pretes"),"· catégorie",f.get("categorie"),"· taille",f.get("taille"),"· desc",f.get("description"),"·",f.get("minutes"),"min · erreur",f.get("erreur"),"· état",f.get("etat"),"· desc:",(f.get("texte_description") or "")[:200],"· photos:"," ".join(f.get("photos_web") or []))
+          elif q=="preparer":
+            for f in j.get("fiches",[]): print("§ prête à publier ·",f.get("titre"),"·",f.get("prix"),"€ ·",f.get("categorie"))
+            print("§ fiches passées à publier :",len(j.get("fiches",[])))
           elif q=="gratuits": print("§ comptes en formule gratuite :",j.get("total"))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
