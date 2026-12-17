@@ -72,6 +72,7 @@ jobs:
           VINTED_MOT_DE_PASSE: ${{ secrets.VINTED_MOT_DE_PASSE }}
           GEMINI_CLE: ${{ secrets.GEMINI_CLE }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_JETON: ${{ secrets.NTFY_JETON }}
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
           EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
           EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
@@ -114,6 +115,7 @@ jobs:
             rm -f "$RUNNER_TEMP/pub.json" "$RUNNER_TEMP/priv.json"; [ $ok = 1 ] && echo "§ ✅ clés du robot serveur créées" || echo "§ ⚠ clés du robot serveur pas toutes créées"
           fi
           if [ -n "$NTFY_TOPIC" ]; then printf %s "$NTFY_TOPIC" | npx -y wrangler@4 secret put NTFY_TOPIC > /dev/null 2>&1 && echo "§ ✅ alertes ntfy branchées" || echo "§ ⚠ alertes ntfy pas branchées"; fi
+          if [ -n "$NTFY_JETON" ]; then printf %s "$NTFY_JETON" | npx -y wrangler@4 secret put NTFY_JETON > /dev/null 2>&1 && echo "§ ✅ jeton ntfy posé (compte de James)" || echo "§ ⚠ jeton ntfy pas posé"; else echo "§ ℹ pas de jeton ntfy : alertes limitées par le quota partagé (429)"; fi
           n=0; for v in EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_RUNAME; do
             if [ -n "${!v}" ]; then printf %s "${!v}" | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && n=$((n+1)); fi
           done
