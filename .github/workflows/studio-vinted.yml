@@ -255,6 +255,7 @@ jobs:
             print("§ IPRoyal offre :",json.dumps(i.get("offre"),ensure_ascii=False),"· plans",json.dumps(i.get("plans"),ensure_ascii=False))
             print("§ IPRoyal prix réel (quantité minimale) :",json.dumps(pr,ensure_ascii=False))
             print("§ serveur robot prêt",j.get("serveur_pret"),"· vente Serveur ouverte",j.get("vendu"))
+            print("§ robot serveur, comptes par état :",json.dumps(j.get("etats_robot") or {},ensure_ascii=False),"· proxy de test lié à un compte :",j.get("proxy_test"))
             if len(cs)==1: open(os.environ["RUNNER_TEMP"]+"/carte","w").write(str(cs[0].get("id")))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
