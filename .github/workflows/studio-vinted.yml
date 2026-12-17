@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire]
         default: non
 
 permissions:
@@ -220,6 +220,17 @@ jobs:
           elif q=="verif_vente": print("§ vente :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="stripe_webhook": print("§ webhook Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="gratuits": print("§ comptes en formule gratuite :",j.get("total"))
+          elif q=="serveur_lire":
+            h=j.get("hetzner") or {}; i=j.get("iproyal") or {}
+            print("§ Hetzner : jeton",h.get("jeton"),"· accepté",h.get("accepte"),"· serveurs robot en marche",len(h.get("serveurs") or []))
+            for t in h.get("types") or []: print("§ Hetzner",t.get("type"),"· dispo",",".join(t.get("dispo") or []) or "nulle part","·",t.get("eur_h"),"€/h ·",t.get("eur_mois_max"),"€/mois max HT")
+            pr=i.get("prix") or {}; cs=i.get("cartes") or []; so=i.get("solde")
+            print("§ IPRoyal : clé",i.get("cle"),"· acceptée",i.get("acceptee"),"· cartes enregistrées",len(cs),"· solde",("suffisant" if isinstance(so,(int,float)) and isinstance(pr.get("prix"),(int,float)) and so>=pr.get("prix") else "insuffisant ou inconnu"))
+            print("§ IPRoyal produits :",", ".join(i.get("produits") or []))
+            print("§ IPRoyal offre :",json.dumps(i.get("offre"),ensure_ascii=False),"· plans",json.dumps(i.get("plans"),ensure_ascii=False))
+            print("§ IPRoyal prix réel (quantité minimale) :",json.dumps(pr,ensure_ascii=False))
+            print("§ serveur robot prêt",j.get("serveur_pret"),"· vente Serveur ouverte",j.get("vendu"))
+            if len(cs)==1: open(os.environ["RUNNER_TEMP"]+"/carte","w").write(str(cs[0].get("id")))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
           if [ "$QUOI" = gratuits ] && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
@@ -229,6 +240,7 @@ jobs:
             rm -f "$RUNNER_TEMP/pub.pem"
           fi
           rm -f "$RUNNER_TEMP/ct.json"
+          if [ -s "$RUNNER_TEMP/carte" ]; then npx -y wrangler@4 secret put IPROYAL_CARTE < "$RUNNER_TEMP/carte" > /dev/null 2>&1 && echo "§ ✅ IPROYAL_CARTE posé (carte enregistrée de James)" || echo "§ ❌ IPROYAL_CARTE pas posé"; rm -f "$RUNNER_TEMP/carte"; fi
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
           [ "$c" = 404 ] && echo "§ ✅ porte refermée" || echo "§ ⚠ porte répond encore ($c)"
