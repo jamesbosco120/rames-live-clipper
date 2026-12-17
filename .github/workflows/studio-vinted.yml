@@ -228,7 +228,8 @@ jobs:
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
           elif q=="serveur_garde":
             sv=j.get("serveur") or {}
-            print("§ proxy de test prêté au compte de test :","✅" if j.get("proxy_prete") else "❌ (commande 24 h trouvée : "+str(j.get("commande_trouvee"))+")","·",j.get("lieu_proxy") or "")
+            print("§ proxy de test prêté au compte de test :","✅" if j.get("proxy_prete") else "❌ (commande trouvée : "+str(j.get("commande_trouvee"))+" · ligne : "+str(j.get("ligne_trouvee"))+")","·",j.get("lieu_proxy") or "")
+            print("§ commandes IPRoyal (sans identifiants) :",json.dumps(j.get("diag") or {},ensure_ascii=False))
             print("§ serveur Hetzner :","✅ "+("déjà allumé" if sv.get("deja") else "créé") if sv.get("ok") else "❌ "+str(sv.get("raison")),"·",sv.get("type") or "","·",sv.get("lieu") or "","· gardé jusqu'à",j.get("fin"))
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
           elif q=="serveur_fin":
