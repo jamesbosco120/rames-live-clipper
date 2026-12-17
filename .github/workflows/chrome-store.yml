@@ -57,8 +57,8 @@ jobs:
           if [ -n "$PANNE" ]; then p=$([ "$PANNE" = "-" ] && echo "" || echo "$PANNE"); corps=$(python3 -c "import json,sys;print(json.dumps({'panne':sys.argv[1]}))" "$p")
             for i in 1 2 3 4 5 6; do sleep 10; c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); [ "$c" = 200 ] && break; done; echo "§ message de panne rangé ($c)"; fi
           for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/t.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' $S/controle/cws_acces); [ "$c" = 200 ] || [ "$c" = 409 ] && break; done
-          T=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/t.json')).get('access_token',''))" 2>/dev/null); rm -f "$RUNNER_TEMP/t.json"
-          if [ -z "$T" ]; then echo "§ ⚠ pas de jeton Store : James doit cliquer « Autoriser » sur https://studio.ramesrd.com/vinted/admin/cws"; fermer; exit 0; fi
+          T=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/t.json')).get('access_token',''))" 2>/dev/null); M=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/t.json')).get('message',''))" 2>/dev/null); rm -f "$RUNNER_TEMP/t.json"
+          if [ -z "$T" ]; then echo "§ ⚠ pas de jeton Store (réponse $c : $M)"; fermer; exit 0; fi
           echo "::add-mask::$T"
           API=https://chromewebstore.googleapis.com
           # 17/12 : sans CWS_PUBLISHER_ID, on essaie « me » (v2) ; si Google refuse, on passe par l'API v1.1 (qui n'a pas besoin de l'éditeur).
