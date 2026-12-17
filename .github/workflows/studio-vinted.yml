@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde]
         default: non
 
 permissions:
@@ -202,6 +202,10 @@ jobs:
           set +e
           k=$(openssl rand -hex 32); echo "::add-mask::$k"
           printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          # Architecte 20 h 38 : ADMIN_EMAIL réécrit depuis le code privé (jamais affiché), puis test réel des routes admin.
+          if [ "$QUOI" = admin_garde ]; then [ -s .admin_email ] && npx -y wrangler@4 secret put ADMIN_EMAIL < .admin_email > /dev/null 2>&1 && echo "§ ✅ ADMIN_EMAIL réécrit (adresse de James, non affichée)" || echo "§ ❌ ADMIN_EMAIL pas réécrit"
+            c1=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/api/kpi); c2=$(curl -s -o "$RUNNER_TEMP/fx.json" -w '%{http_code}' -H "X-Studio-Qui: %7B%22admin%22%3Atrue%7D" https://studio.ramesrd.com/vinted/api/kpi)
+            grep -q '"installations"' "$RUNNER_TEMP/fx.json" && echo "§ ❌ en-tête admin forgé ACCEPTÉ ($c2)" || echo "§ ✅ sans connexion : $c1 · en-tête admin forgé : $c2 (refusé)"; rm -f "$RUNNER_TEMP/fx.json"; fi
           for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' "https://studio.ramesrd.com/vinted/controle/$QUOI"); [ "$c" = 200 ] && break; done
           echo "§ réponse $c"
           # Journal PUBLIC : file = titres, prix, coefficient (jamais l'achat) ; stripe_menage = résumé ; gratuits = seulement le nombre en clair, le détail chiffré.
@@ -236,6 +240,9 @@ jobs:
           elif q=="serveur_fin":
             print("§ serveur(s) supprimé(s) :",len(j.get("supprimes") or []),"· tous OK",all(x.get("ok") for x in j.get("supprimes") or []),"· restants",j.get("serveurs_apres"),"· clients Serveur payants",j.get("clients_serveur"))
             print("§ comptes sur le robot serveur (états, nombres seulement) :",json.dumps(j.get("etats_robot") or {},ensure_ascii=False))
+          elif q=="admin_garde":
+            for r,v in (j.get("routes") or {}).items(): print("§ client abonné factice →",r,":",v.get("code"),"✅ Réservé à James" if v.get("refuse") else "❌ PAS refusé")
+            print("§ routes admin fermées aux clients :","✅ toutes" if j.get("ok") else "❌ NON","· ADMIN_EMAIL posé",j.get("admin_email_pose"))
           elif q=="serveur_lire":
             h=j.get("hetzner") or {}; i=j.get("iproyal") or {}
             print("§ Hetzner : jeton",h.get("jeton"),"· accepté",h.get("accepte"),"· serveurs robot en marche",len(h.get("serveurs") or []))
