@@ -1,0 +1,90 @@
+# Lanceur PUBLIC « Robot – Chrome Web Store » (James, 17/12/2026, 11 h 47) : chaque nouvelle version du robot part toute seule au Chrome Web Store
+# par l'API officielle v2, en PUBLICATION DIFFÉRÉE (STAGED_PUBLISH : validée par Google, elle attend), puis elle est publiée LE SOIR, hors heures de vente.
+# Le statut public (https://ramesrd.com/statut.json) suit tout seul. Rien de secret dans le journal : le jeton court est masqué, la clé longue reste dans le Studio.
+# À remplir une fois (Settings > Secrets and variables > Actions > Variables) : CWS_PUBLISHER_ID et CWS_ITEM_ID (non secrets). « Autoriser » : https://studio.ramesrd.com/vinted/admin/cws
+name: Robot – Chrome Web Store
+
+on:
+  schedule:
+    - cron: "41 20 * * *"   # chaque soir ~21 h 41 (Paris, hiver) : publier ce qui est validé, sinon envoyer la nouvelle version
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "etat = lire seulement ; soir = ce que fait le soir (publier si validée, sinon envoyer la nouvelle version) ; envoyer = envoyer maintenant (publication différée)"
+        type: choice
+        options: [etat, soir, envoyer]
+        default: etat
+      panne:
+        description: "Facultatif : message de panne affiché dans le robot (« - » pour l'effacer)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-vinted
+  cancel-in-progress: false
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Store (journal filtré)
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PUB: ${{ vars.CWS_PUBLISHER_ID }}
+          ITEM: ${{ vars.CWS_ITEM_ID }}
+          ACTION: ${{ inputs.action || 'soir' }}
+          PANNE: ${{ inputs.panne }}
+        run: |
+          set +e
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          fermer() { yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"; }
+          S=https://studio.ramesrd.com/vinted
+          if [ -n "$PANNE" ]; then p=$([ "$PANNE" = "-" ] && echo "" || echo "$PANNE"); corps=$(python3 -c "import json,sys;print(json.dumps({'panne':sys.argv[1]}))" "$p")
+            for i in 1 2 3 4 5 6; do sleep 10; c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); [ "$c" = 200 ] && break; done; echo "§ message de panne rangé ($c)"; fi
+          if [ -z "$PUB" ] || [ -z "$ITEM" ]; then echo "§ ⚠ CWS_PUBLISHER_ID / CWS_ITEM_ID pas encore remplis (variables du dépôt) : rien envoyé au Store."; fermer; exit 0; fi
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/t.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' $S/controle/cws_acces); [ "$c" = 200 ] || [ "$c" = 409 ] && break; done
+          T=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/t.json')).get('access_token',''))" 2>/dev/null); rm -f "$RUNNER_TEMP/t.json"
+          if [ -z "$T" ]; then echo "§ ⚠ pas de jeton Store : James doit cliquer « Autoriser » sur https://studio.ramesrd.com/vinted/admin/cws"; fermer; exit 0; fi
+          echo "::add-mask::$T"
+          API=https://chromewebstore.googleapis.com
+          etat() { curl -s -H "Authorization: Bearer $T" "$API/v2/publishers/$PUB/items/$ITEM:fetchStatus" > "$RUNNER_TEMP/st.json"; python3 - "$RUNNER_TEMP/st.json" <<'PY'
+          import json,sys
+          j=json.load(open(sys.argv[1])); g=lambda k:(j.get(k) or {}); v=lambda r:((r.get("distributionChannels") or [{}])[0].get("crxVersion") or "")
+          print(g("publishedItemRevisionStatus").get("state",""), v(g("publishedItemRevisionStatus")), g("submittedItemRevisionStatus").get("state",""), v(g("submittedItemRevisionStatus")))
+          PY
+          }
+          read PUBST PUBV SUBST SUBV <<< "$(etat)"
+          ICI=$(python3 -c "import json;print(json.load(open('../../outils/extension-vinted/manifest.json'))['version'])")
+          echo "§ Store : publiée $PUBV ($PUBST) · soumise $SUBV ($SUBST) · version du code $ICI"
+          plus_recente() { python3 -c "import sys;a=[int(x) for x in sys.argv[1].split('.')];b=[int(x) for x in (sys.argv[2] or '0').split('.')];print('oui' if a>b else 'non')" "$1" "$2"; }
+          if [ "$ACTION" = soir ] && [ "$SUBST" = STAGED ]; then
+            c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"publishType":"DEFAULT_PUBLISH"}' "$API/v2/publishers/$PUB/items/$ITEM:publish")
+            echo "§ version $SUBV validée par Google : publiée ce soir ($c)"; read PUBST PUBV SUBST SUBV <<< "$(etat)"
+          elif [ "$ACTION" != etat ] && [ -z "$SUBST" -o "$SUBST" = PUBLISHED -o "$SUBST" = REJECTED -o "$SUBST" = CANCELLED ] && [ "$(plus_recente "$ICI" "$PUBV")" = oui ]; then
+            (cd ../../outils/extension-vinted && zip -qr -X "$RUNNER_TEMP/robot.zip" . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*')
+            u=$(curl -s -o "$RUNNER_TEMP/up.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -T "$RUNNER_TEMP/robot.zip" "$API/upload/v2/publishers/$PUB/items/$ITEM:upload")
+            echo "§ envoi du zip $ICI : $u $(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/up.json')).get('uploadState',''))" 2>/dev/null)"
+            c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"publishType":"STAGED_PUBLISH"}' "$API/v2/publishers/$PUB/items/$ITEM:publish")
+            echo "§ soumise à Google en publication différée ($c) : elle attendra le soir après validation"
+            SOUMIS=$(date -u +%Y-%m-%dT%H:%M:%SZ); read PUBST PUBV SUBST SUBV <<< "$(etat)"
+          fi
+          EV=$([ -n "$SUBST" ] && [ "$SUBST" != PUBLISHED ] && [ "$SUBST" != REJECTED ] && [ "$SUBST" != CANCELLED ] && echo "$SUBV" || echo "")
+          corps=$(python3 -c "import json,sys;print(json.dumps({'store':{'publiee':sys.argv[1],'en_verification':sys.argv[2],'etat':sys.argv[3],'soumis_le':sys.argv[4]}}))" "$PUBV" "$EV" "$SUBST" "${SOUMIS:-}")
+          c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); echo "§ statut public mis à jour ($c) : https://ramesrd.com/statut.json"
+          [ "$SUBST" = REJECTED ] && echo "§ ❌ version refusée par Google : voir le tableau de bord développeur"
+          fermer
