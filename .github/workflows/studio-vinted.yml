@@ -71,6 +71,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VINTED_MOT_DE_PASSE: ${{ secrets.VINTED_MOT_DE_PASSE }}
           GEMINI_CLE: ${{ secrets.GEMINI_CLE }}
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
@@ -93,11 +96,23 @@ jobs:
           else
             echo "§ ℹ pas de clé Gemini : réponses informées par la description seulement"
           fi
+          # 17/12 : AUTRES PLATEFORMES (eBay). Clés eBay facultatives : sans elles, l'onglet dit « Bientôt » et rien ne part.
+          # EBAY_CHIFFRE (clé qui chiffre les jetons eBay des comptes) : tirée au hasard UNE seule fois, jamais affichée, jamais changée ensuite.
+          sl=$(npx -y wrangler@4 secret list --format json 2>/dev/null); slc=$?
+          if [ $slc -eq 0 ] && echo "$sl" | grep -q '"name"' && ! echo "$sl" | grep -q '"EBAY_CHIFFRE"'; then   # liste lue ET clé absente (liste illisible = on ne touche à rien)
+            openssl rand -base64 32 | tr -d '\n' | npx -y wrangler@4 secret put EBAY_CHIFFRE > /dev/null 2>&1 && echo "§ ✅ clé de chiffrement eBay créée" || echo "§ ⚠ clé de chiffrement eBay pas créée"
+          fi
+          n=0; for v in EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_RUNAME; do
+            if [ -n "${!v}" ]; then printf %s "${!v}" | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && n=$((n+1)); fi
+          done
+          [ $n -eq 3 ] && echo "§ ✅ clés eBay rangées" || echo "§ ℹ clés eBay : $n/3 (onglet eBay « Bientôt » tant qu'il en manque)"
           sleep 8
           h=$(curl -s https://studio.ramesrd.com/vinted)
           echo "$h" | grep -q "Studio Vinted" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
           c=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/api/tout)
           [ "$c" = 401 ] && echo "§ ✅ base fermée sans connexion" || { echo "§ ❌ base : réponse $c au lieu de 401"; exit 1; }
+          c=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/plateformes/api/etat)
+          [ "$c" = 401 ] && echo "§ ✅ Autres plateformes fermées sans connexion" || { echo "§ ❌ Autres plateformes : réponse $c au lieu de 401"; exit 1; }
           z=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/robot-rames.zip); h2=$(curl -s https://studio.ramesrd.com/vinted/robot-rames.zip | head -c 2)
           [ "$h2" != "PK" ] && echo "§ ✅ zip du robot fermé sans connexion ($z)" || { echo "§ ❌ zip du robot ouvert sans connexion"; exit 1; }
       - name: Contrôle des abonnements (clé jetable, effacée à la fin)
