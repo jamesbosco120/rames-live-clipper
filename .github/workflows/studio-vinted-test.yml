@@ -1,0 +1,64 @@
+# Lanceur PUBLIC du STUDIO DE TEST (James, 17/12/2026, 23 h 29 – 23 h 52) : Worker À PART « studio-vinted-test », Stripe en MODE TEST,
+# IPRoyal / Hetzner SIMULÉS. La vraie vente (studio-vinted) n'est jamais touchée par ce lanceur.
+# La clé de test sk_test_ est posée par James lui-même dans Cloudflare (Worker studio-vinted-test, secret STRIPE_CLE) : jamais ici.
+# Journal public filtré « § » : aucun secret, aucun identifiant Stripe.
+name: Studio Vinted – environnement de TEST
+
+on:
+  workflow_dispatch:
+    inputs:
+      etape:
+        description: "deployer = mettre en ligne ; puis test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat"
+        type: choice
+        options: [deployer, test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat]
+        default: deployer
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-vinted-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Studio de test (journal filtré)
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ETAPE: ${{ inputs.etape }}
+        run: |
+          set +e
+          npx -y wrangler@4 deploy --env test > "$RUNNER_TEMP/d.log" 2>&1; code=$?
+          U=$(grep -o 'https://studio-vinted-test\.[a-z0-9-]*\.workers\.dev' "$RUNNER_TEMP/d.log" | head -1); rm -f "$RUNNER_TEMP/d.log"
+          [ $code -eq 0 ] && echo "§ ✅ studio-vinted-test en ligne : $U" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
+          if [ -n "$NTFY_TOPIC" ]; then printf %s "$NTFY_TOPIC" | npx -y wrangler@4 secret put NTFY_TOPIC --env test > /dev/null 2>&1 && echo "§ ✅ alertes ntfy branchées (test)"; fi
+          [ "$ETAPE" = deployer ] && exit 0
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO --env test > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/t.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' "$U/vinted/controle/$ETAPE"); [ "$c" = 200 ] && break; done
+          echo "§ réponse $c"
+          python3 - "$RUNNER_TEMP/t.json" <<'PY'
+          import json,sys
+          try: j=json.load(open(sys.argv[1]))
+          except Exception as e: print("§ illisible",e); sys.exit(0)
+          for k,v in j.items():
+            if isinstance(v,list):
+              for x in v: print("§",k,"·",x)
+            else: print("§",k,":",json.dumps(v,ensure_ascii=False))
+          PY
+          rm -f "$RUNNER_TEMP/t.json"
+          yes | npx -y wrangler@4 secret delete CONTROLE_ABO --env test > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
