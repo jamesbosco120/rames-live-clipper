@@ -227,6 +227,8 @@ jobs:
             pr=i.get("prix") or {}; cs=i.get("cartes") or []; so=i.get("solde")
             print("§ IPRoyal : clé",i.get("cle"),"· acceptée",i.get("acceptee"),"· cartes enregistrées",len(cs),"· solde",("suffisant" if isinstance(so,(int,float)) and isinstance(pr.get("prix"),(int,float)) and so>=pr.get("prix") else "insuffisant ou inconnu"))
             print("§ IPRoyal produits :",", ".join(i.get("produits") or []))
+            print("§ IPRoyal produit choisi :",i.get("produit"),"· lieux en stock :",", ".join(i.get("lieux_dispo") or []))
+            print("§ Hetzner datacenters lus :",h.get("datacenters"))
             print("§ IPRoyal offre :",json.dumps(i.get("offre"),ensure_ascii=False),"· plans",json.dumps(i.get("plans"),ensure_ascii=False))
             print("§ IPRoyal prix réel (quantité minimale) :",json.dumps(pr,ensure_ascii=False))
             print("§ serveur robot prêt",j.get("serveur_pret"),"· vente Serveur ouverte",j.get("vendu"))
