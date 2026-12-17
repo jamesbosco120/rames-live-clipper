@@ -46,6 +46,9 @@ jobs:
           U=$(grep -o 'https://studio-vinted-test\.[a-z0-9-]*\.workers\.dev' "$RUNNER_TEMP/d.log" | head -1); rm -f "$RUNNER_TEMP/d.log"
           [ $code -eq 0 ] && echo "§ ✅ studio-vinted-test en ligne : $U" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
           if [ -n "$NTFY_TOPIC" ]; then printf %s "$NTFY_TOPIC" | npx -y wrangler@4 secret put NTFY_TOPIC --env test > /dev/null 2>&1 && echo "§ ✅ alertes ntfy branchées (test)"; fi
+          # 18/12 : noms des secrets seulement (jamais les valeurs), pour savoir si STRIPE_CLE est bien rangée en « Secret ».
+          n=$(npx -y wrangler@4 secret list --env test 2>/dev/null | python3 -c "import json,sys;print(' '.join(sorted(x['name'] for x in json.load(sys.stdin))))" 2>/dev/null); echo "§ secrets présents (noms) : $n"
+          echo "$n" | grep -qw STRIPE_CLE && echo "§ ✅ STRIPE_CLE rangée en secret" || echo "§ ❌ STRIPE_CLE absente des secrets (une « variable texte » est effacée à chaque déploiement)"
           [ "$ETAPE" = deployer ] && exit 0
           k=$(openssl rand -hex 32); echo "::add-mask::$k"
           printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO --env test > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
