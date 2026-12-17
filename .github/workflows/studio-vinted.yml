@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin]
         default: non
 
 permissions:
@@ -245,6 +245,15 @@ jobs:
             sv=j.get("serveur") or {}
             print("§ ancien(s) serveur(s) supprimé(s) :",j.get("supprimes"),"· OK",j.get("tous_ok"),"· nouveau :","✅ créé" if sv.get("ok") else "❌ "+str(sv.get("raison")),sv.get("type") or "",sv.get("lieu") or "")
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
+          elif q.startswith("gemini_"):
+            px=j.get("proxy") or {}; sv=j.get("serveur") or {}; r=j.get("retouches") or {}
+            if q=="gemini_garde": print("§ proxy 30 jours :",json.dumps(px,ensure_ascii=False),"· serveur :","✅ "+("déjà allumé" if sv.get("deja") else "créé") if sv.get("ok") else "❌ "+str(sv.get("raison")))
+            elif q=="gemini_retouches": print("§ retouches mises en file :",j.get("ajoutees"))
+            elif q=="gemini_fin": print("§ serveur(s) supprimé(s) :",j.get("supprimes"),"· OK",j.get("tous_ok"),"· restants",j.get("restants"))
+            else:
+              print("§ Gemini test : état",j.get("etat"),"· fenêtre ouverte",j.get("fenetre"),"· proxy",j.get("proxy"),"· serveurs",j.get("serveurs"),"·",j.get("message") or "")
+              print("§ retouches : réussies",r.get("ok"),"· échecs",r.get("echec"),"· en file",r.get("attente"),"· secondes",r.get("secondes"))
+              for x in j.get("journal") or []: print("§ journal",str(x.get("le",""))[5:16],x.get("evt"))
           elif q=="admin_garde":
             for r,v in (j.get("routes") or {}).items(): print("§ client abonné factice →",r,":",v.get("code"),"✅ Réservé à James" if v.get("refuse") else "❌ PAS refusé")
             print("§ routes admin fermées aux clients :","✅ toutes" if j.get("ok") else "❌ NON","· ADMIN_EMAIL posé",j.get("admin_email_pose"))
