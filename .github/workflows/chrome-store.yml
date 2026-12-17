@@ -56,12 +56,30 @@ jobs:
           S=https://studio.ramesrd.com/vinted
           if [ -n "$PANNE" ]; then p=$([ "$PANNE" = "-" ] && echo "" || echo "$PANNE"); corps=$(python3 -c "import json,sys;print(json.dumps({'panne':sys.argv[1]}))" "$p")
             for i in 1 2 3 4 5 6; do sleep 10; c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); [ "$c" = 200 ] && break; done; echo "§ message de panne rangé ($c)"; fi
-          if [ -z "$PUB" ] || [ -z "$ITEM" ]; then echo "§ ⚠ CWS_PUBLISHER_ID / CWS_ITEM_ID pas encore remplis (variables du dépôt) : rien envoyé au Store."; fermer; exit 0; fi
           for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/t.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' $S/controle/cws_acces); [ "$c" = 200 ] || [ "$c" = 409 ] && break; done
           T=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/t.json')).get('access_token',''))" 2>/dev/null); rm -f "$RUNNER_TEMP/t.json"
           if [ -z "$T" ]; then echo "§ ⚠ pas de jeton Store : James doit cliquer « Autoriser » sur https://studio.ramesrd.com/vinted/admin/cws"; fermer; exit 0; fi
           echo "::add-mask::$T"
           API=https://chromewebstore.googleapis.com
+          # 17/12 : sans CWS_PUBLISHER_ID, on essaie « me » (v2) ; si Google refuse, on passe par l'API v1.1 (qui n'a pas besoin de l'éditeur).
+          V11=""
+          if [ -z "$PUB" ]; then PUB=me; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $T" "$API/v2/publishers/me/items/$ITEM:fetchStatus"); [ "$c" = 200 ] || V11=1; echo "§ éditeur non rempli : v2 « me » → $c$([ -n "$V11" ] && echo ' ; passage par l’API v1.1')"; fi
+          if [ -n "$V11" ]; then
+            G=https://www.googleapis.com
+            curl -s -H "Authorization: Bearer $T" -H "x-goog-api-version: 2" "$G/chromewebstore/v1.1/items/$ITEM?projection=DRAFT" > "$RUNNER_TEMP/d.json"
+            DV=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/d.json')).get('crxVersion',''))" 2>/dev/null); ICI=$(python3 -c "import json;print(json.load(open('../../outils/extension-vinted/manifest.json'))['version'])")
+            echo "§ Store (v1.1) : brouillon $DV · version du code $ICI"
+            if [ "$ACTION" != etat ] && [ "$DV" != "$ICI" ]; then
+              (cd ../../outils/extension-vinted && zip -qr -X "$RUNNER_TEMP/robot.zip" . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*')
+              u=$(curl -s -o "$RUNNER_TEMP/up.json" -w '%{http_code}' -X PUT -H "Authorization: Bearer $T" -H "x-goog-api-version: 2" -T "$RUNNER_TEMP/robot.zip" "$G/upload/chromewebstore/v1.1/items/$ITEM")
+              echo "§ envoi du zip $ICI (v1.1) : $u $(python3 -c "import json;j=json.load(open('$RUNNER_TEMP/up.json'));print(j.get('uploadState',''),' '.join(e.get('error_detail','') for e in j.get('itemError',[]) or []))" 2>/dev/null)"
+              c=$(curl -s -o "$RUNNER_TEMP/pb.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "x-goog-api-version: 2" -H "Content-Length: 0" "$G/chromewebstore/v1.1/items/$ITEM/publish")
+              echo "§ soumise à la vérification Google (v1.1) : $c $(python3 -c "import json;j=json.load(open('$RUNNER_TEMP/pb.json'));print(' '.join(j.get('status',[]) or []),' '.join(j.get('statusDetail',[]) or []))" 2>/dev/null)"
+              corps=$(python3 -c "import json,sys;print(json.dumps({'store':{'publiee':'','en_verification':sys.argv[1],'etat':'PENDING_REVIEW','soumis_le':sys.argv[2]}}))" "$ICI" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")
+              c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); echo "§ statut public mis à jour ($c)"
+            fi
+            fermer; exit 0
+          fi
           etat() { curl -s -H "Authorization: Bearer $T" "$API/v2/publishers/$PUB/items/$ITEM:fetchStatus" > "$RUNNER_TEMP/st.json"; python3 - "$RUNNER_TEMP/st.json" <<'PY'
           import json,sys
           j=json.load(open(sys.argv[1])); g=lambda k:(j.get(k) or {}); v=lambda r:((r.get("distributionChannels") or [{}])[0].get("crxVersion") or "")
