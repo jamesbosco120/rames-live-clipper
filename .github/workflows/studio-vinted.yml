@@ -71,6 +71,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VINTED_MOT_DE_PASSE: ${{ secrets.VINTED_MOT_DE_PASSE }}
           GEMINI_CLE: ${{ secrets.GEMINI_CLE }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
           EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
           EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
@@ -82,6 +83,8 @@ jobs:
           echo "§ ✅ tests verts"
           # 14/12 : le robot à jour, téléchargeable DANS le Studio (connexion obligatoire) pour les robots installés à la main.
           (cd ../../outils/extension-vinted && zip -qr -X ../../vinted/worker/vinted-fichiers/vinted/robot-rames.zip . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*') && echo "§ ✅ zip du robot prêt" || { echo "§ ❌ zip du robot raté"; exit 1; }
+          # 17/12 : paquet du robot serveur (serveur à l'heure) : il ne sort que par la porte à secret /vinted/serveur/paquet, jamais en public.
+          mkdir -p vinted-fichiers/vinted/prive && tar czf vinted-fichiers/vinted/prive/robot-serveur.tgz -C ../.. --exclude='node_modules' --exclude='*.md' --exclude='test*' --exclude='essai*' --exclude='store' vinted/robot-serveur outils/extension-vinted --transform 's,^vinted/robot-serveur,robot-serveur,;s,^outils/extension-vinted,extension-vinted,' && echo "§ ✅ paquet du robot serveur prêt" || { echo "§ ❌ paquet du robot serveur raté"; exit 1; }
           npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
           rm -f "$RUNNER_TEMP/d.log"
           [ $code -eq 0 ] && echo "§ ✅ envoyé sur Cloudflare" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
@@ -102,6 +105,15 @@ jobs:
           if [ $slc -eq 0 ] && echo "$sl" | grep -q '"name"' && ! echo "$sl" | grep -q '"EBAY_CHIFFRE"'; then   # liste lue ET clé absente (liste illisible = on ne touche à rien)
             openssl rand -base64 32 | tr -d '\n' | npx -y wrangler@4 secret put EBAY_CHIFFRE > /dev/null 2>&1 && echo "§ ✅ clé de chiffrement eBay créée" || echo "§ ⚠ clé de chiffrement eBay pas créée"
           fi
+          # 17/12 : clés du robot serveur, tirées UNE seule fois (jamais affichées) : publique + privée + secret machine. Gratuit : rien n'est loué.
+          if [ $slc -eq 0 ] && echo "$sl" | grep -q '"name"' && ! echo "$sl" | grep -q '"ROBOT_SERVEUR_PRIVEE"'; then
+            node -e 'crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["encrypt","decrypt"]).then(async k=>{const p=await crypto.subtle.exportKey("jwk",k.publicKey),v=await crypto.subtle.exportKey("jwk",k.privateKey);require("fs").writeFileSync(process.env.RUNNER_TEMP+"/pub.json",JSON.stringify({kty:"RSA",n:p.n,e:p.e}));require("fs").writeFileSync(process.env.RUNNER_TEMP+"/priv.json",JSON.stringify(v));})'
+            ok=1; npx -y wrangler@4 secret put ROBOT_SERVEUR_PRIVEE < "$RUNNER_TEMP/priv.json" > /dev/null 2>&1 || ok=0
+            npx -y wrangler@4 secret put ROBOT_SERVEUR_CLE < "$RUNNER_TEMP/pub.json" > /dev/null 2>&1 || ok=0
+            openssl rand -hex 32 | tr -d '\n' | npx -y wrangler@4 secret put ROBOT_SERVEUR_SECRET > /dev/null 2>&1 || ok=0
+            rm -f "$RUNNER_TEMP/pub.json" "$RUNNER_TEMP/priv.json"; [ $ok = 1 ] && echo "§ ✅ clés du robot serveur créées" || echo "§ ⚠ clés du robot serveur pas toutes créées"
+          fi
+          if [ -n "$NTFY_TOPIC" ]; then printf %s "$NTFY_TOPIC" | npx -y wrangler@4 secret put NTFY_TOPIC > /dev/null 2>&1 && echo "§ ✅ alertes ntfy branchées" || echo "§ ⚠ alertes ntfy pas branchées"; fi
           n=0; for v in EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_RUNAME; do
             if [ -n "${!v}" ]; then printf %s "${!v}" | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && n=$((n+1)); fi
           done
