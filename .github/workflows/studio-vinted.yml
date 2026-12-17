@@ -38,6 +38,11 @@ on:
         description: "Créer la clé partagée Rafale ↔ Studio (mois offert), la poser dans les 2 Workers sans l'afficher, puis tester"
         type: boolean
         default: false
+      controle:
+        description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
+        type: choice
+        options: [non, file, gratuits, stripe_menage]
+        default: non
 
 permissions:
   contents: read
@@ -153,8 +158,44 @@ jobs:
           corps=$(python3 -c "import json,os;print(json.dumps({'ecrire':os.environ['MODE']=='ecrire'}))")
           for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/rl.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" https://studio.ramesrd.com/vinted/controle/prix_rl); [ "$c" = 200 ] && break; done
           # Journal PUBLIC : titres et prix de vente seulement (jamais de prix d'achat ni de pseudo).
-          python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ prix RL :','ÉCRIT' if j.get('ecrit') else 'essai (rien écrit)','· règle',j.get('regle'));[print('§ restock',r['compte'],'·',r['titre'],'· stock',r['stock'],'· vente',r['avant_vente'],'→',r['vente']) for r in j.get('restock',[])];[print('§',a['ou'],a['compte'],'·',a['titre'],'·',a['taille'],'·',a['avant'],'→',a['prix'],'€') for a in j.get('a_publier',[])];[print('§ EN LIGNE',a['compte'],'·',a['titre'],'·',a['prix'],'€','· À MONTER SUR VINTED' if a['a_monter'] else '· ok') for a in j.get('en_ligne',[])];print('§ contre-offres auto sous 100 € annulées :',j.get('contre_annulees'))" "$RUNNER_TEMP/rl.json" 2>/dev/null || echo "§ ❌ réponse illisible ($c)"
+          python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ prix RL :','ÉCRIT' if j.get('ecrit') else 'essai (rien écrit)','· règle',j.get('regle'));[print('§ restock',r['compte'],'·',r['titre'],'· stock',r['stock'],'· vente',r['avant_vente'],'→',r['vente']) for r in j.get('restock',[])];[print('§',a['ou'],a['compte'],'·',a['titre'],'·',a['taille'],'·',a['avant'],'→',a['prix'],'€') for a in j.get('a_publier',[])];[print('§ EN LIGNE',a['compte'],'·',a.get('vinted'),'·',a['titre'],'·',a['prix'],'€','· vérifié sur Vinted' if a.get('verifie') else '','· À MONTER SUR VINTED' if a['a_monter'] else '· ok') for a in j.get('en_ligne',[])];print('§ contre-offres auto sous 100 € annulées :',j.get('contre_annulees'));[print('§ SWEAT ZIPPÉ',x['compte'],x['ou'],'·',x['avant'],'→',x['apres']) for x in j.get('sweat_zippe',[])];[print('§ TAILLE',x['compte'],x['ou'],'·',x['titre'],'·',x['avant'],'→',x['apres']) for x in j.get('tailles',[])]" "$RUNNER_TEMP/rl.json" 2>/dev/null || echo "§ ❌ réponse illisible ($c)"
           rm -f "$RUNNER_TEMP/rl.json"
+          yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
+          for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
+          [ "$c" = 404 ] && echo "§ ✅ porte refermée" || echo "§ ⚠ porte répond encore ($c)"
+      - name: Contrôle (file de publication, comptes gratuits, ménage Stripe) – clé jetable effacée à la fin
+        if: ${{ inputs.controle != 'non' && inputs.controle != '' }}
+        working-directory: prive/vinted/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          QUOI: ${{ inputs.controle }}
+          CLE_PUB: ${{ inputs.cle_publique }}
+        run: |
+          set +e
+          k=$(openssl rand -hex 32); echo "::add-mask::$k"
+          printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' "https://studio.ramesrd.com/vinted/controle/$QUOI"); [ "$c" = 200 ] && break; done
+          echo "§ réponse $c"
+          # Journal PUBLIC : file = titres, prix, coefficient (jamais l'achat) ; stripe_menage = résumé ; gratuits = seulement le nombre en clair, le détail chiffré.
+          python3 - "$RUNNER_TEMP/ct.json" <<'PY'
+          import json,sys,os
+          try: j=json.load(open(sys.argv[1]))
+          except Exception as e: print("§ illisible",e); sys.exit(0)
+          q=os.environ["QUOI"]
+          if q=="file":
+            for r in j.get("robots",[]): print("§ robot",r.get("version"),"· mode",r.get("mode"),"· vu",r.get("vu_le"),"· capacités",r.get("capacites"))
+            for f in j.get("fiches",[]): print("§",f.get("statut"),"·",f.get("titre"),"·",f.get("prix"),"€ · coef",f.get("coef"),"· mini",f.get("mini"),"·",f.get("photos"),"photo(s) · refaites",f.get("photos_refaites"),"· prêtes",f.get("photos_pretes"),"· catégorie",f.get("categorie"),"· taille",f.get("taille"),"· desc",f.get("description"),"·",f.get("minutes"),"min · erreur",f.get("erreur"))
+          elif q=="gratuits": print("§ comptes en formule gratuite :",j.get("total"))
+          else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
+          PY
+          if [ "$QUOI" = gratuits ] && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
+            printf %s "$CLE_PUB" | base64 -d > "$RUNNER_TEMP/pub.pem"; ks=$(openssl rand -hex 32)
+            echo "§ CLE $(printf %s "$ks" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep | base64 -w0)"
+            echo "§ DETAIL $(openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$ks" -in "$RUNNER_TEMP/ct.json" | base64 -w0)"
+            rm -f "$RUNNER_TEMP/pub.pem"
+          fi
+          rm -f "$RUNNER_TEMP/ct.json"
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
           [ "$c" = 404 ] && echo "§ ✅ porte refermée" || echo "§ ⚠ porte répond encore ($c)"
