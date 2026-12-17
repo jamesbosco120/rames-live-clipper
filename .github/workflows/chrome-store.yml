@@ -1,7 +1,7 @@
 # Lanceur PUBLIC « Robot – Chrome Web Store » (James, 17/12/2026, 11 h 47) : chaque nouvelle version du robot part toute seule au Chrome Web Store
 # par l'API officielle v2, en PUBLICATION DIFFÉRÉE (STAGED_PUBLISH : validée par Google, elle attend), puis elle est publiée LE SOIR, hors heures de vente.
 # Le statut public (https://ramesrd.com/statut.json) suit tout seul. Rien de secret dans le journal : le jeton court est masqué, la clé longue reste dans le Studio.
-# À remplir une fois (Settings > Secrets and variables > Actions > Variables) : CWS_PUBLISHER_ID et CWS_ITEM_ID (non secrets). « Autoriser » : https://studio.ramesrd.com/vinted/admin/cws
+# À remplir une fois (Settings > Secrets and variables > Actions > Variables) : CWS_PUBLISHER_ID (non secret ; CWS_ITEM_ID a une valeur par défaut). « Autoriser » : https://studio.ramesrd.com/vinted/admin/cws
 name: Robot – Chrome Web Store
 
 on:
@@ -45,7 +45,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PUB: ${{ vars.CWS_PUBLISHER_ID }}
-          ITEM: ${{ vars.CWS_ITEM_ID }}
+          ITEM: ${{ vars.CWS_ITEM_ID || 'jfkmogoogfoddcmmglalakpjbllkpjml' }}   # « RAMES Studio – Assistant vendeur » (public)
           ACTION: ${{ inputs.action || 'soir' }}
           PANNE: ${{ inputs.panne }}
         run: |
