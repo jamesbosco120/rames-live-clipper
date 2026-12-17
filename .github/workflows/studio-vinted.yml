@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test]
         default: non
 
 permissions:
@@ -220,6 +220,12 @@ jobs:
           elif q=="verif_vente": print("§ vente :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="stripe_webhook": print("§ webhook Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="gratuits": print("§ comptes en formule gratuite :",j.get("total"))
+          elif q=="serveur_test":
+            px=j.get("proxy") or {}; sv=j.get("serveur") or {}
+            print("§ proxy IPRoyal 24 h sans renouvellement :","✅ acheté" if px.get("ok") else "❌ "+str(px.get("raison"))+" "+str(px.get("code","")),"·",px.get("lieu") or "")
+            print("§ serveur Hetzner :","✅ créé" if sv.get("ok") else "❌ "+str(sv.get("raison")),"·",sv.get("type") or "","·",sv.get("lieu") or "")
+            if px.get("ligne"): open(os.environ["RUNNER_TEMP"]+"/ligne","w").write(px["ligne"])
+            open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
           elif q=="serveur_lire":
             h=j.get("hetzner") or {}; i=j.get("iproyal") or {}
             print("§ Hetzner : jeton",h.get("jeton"),"· accepté",h.get("accepte"),"· serveurs robot en marche",len(h.get("serveurs") or []))
@@ -242,6 +248,19 @@ jobs:
             rm -f "$RUNNER_TEMP/pub.pem"
           fi
           rm -f "$RUNNER_TEMP/ct.json"
+          if [ "$QUOI" = serveur_test ]; then
+            if [ -s "$RUNNER_TEMP/ligne" ]; then L=$(cat "$RUNNER_TEMP/ligne"); rm -f "$RUNNER_TEMP/ligne"; echo "::add-mask::$L"
+              IFS=: read -r PH PP PU PM <<< "$L"; echo "::add-mask::$PH"; [ -n "$PM" ] && echo "::add-mask::$PM"
+              X="http://$PH:$PP"; [ -n "$PU" ] && X="http://$PU:$PM@$PH:$PP"
+              for i in 1 2 3 4 5 6; do pays=$(curl -s -m 20 -x "$X" https://ipinfo.io/country | tr -dc 'A-Z'); [ -n "$pays" ] && break; sleep 20; done
+              [ -n "$pays" ] && echo "§ ✅ le proxy répond · sortie internet depuis : $pays" || echo "§ ❌ le proxy ne répond pas (2 min d'essais)"; unset L X PM PU PH; fi
+            pret=""; for i in $(seq 1 40); do sleep 15; curl -s -o "$RUNNER_TEMP/f.json" -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{"supprimer":false}' https://studio.ramesrd.com/vinted/controle/serveur_fin
+              pret=$(python3 -c "import json,sys;j=json.load(open(sys.argv[1]));d=open(sys.argv[2]).read();p=j.get('pret_le') or '';print(p if p>=d and d else '')" "$RUNNER_TEMP/f.json" "$RUNNER_TEMP/debut" 2>/dev/null); [ -n "$pret" ] && break; done
+            [ -n "$pret" ] && echo "§ ✅ robot installé et démarré sur le serveur (signal reçu, $((i*15)) s)" || echo "§ ❌ pas de signal du robot en 10 min"
+            curl -s -o "$RUNNER_TEMP/f.json" -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' https://studio.ramesrd.com/vinted/controle/serveur_fin
+            python3 -c "import json,sys;j=json.load(open(sys.argv[1]));print('§ serveur supprimé :',all(x.get('ok') for x in j.get('supprimes',[])) and bool(j.get('supprimes')),'· serveurs robot restants',j.get('serveurs_apres'),'· clients Serveur',j.get('clients_serveur'))" "$RUNNER_TEMP/f.json"
+            rm -f "$RUNNER_TEMP/f.json" "$RUNNER_TEMP/debut"
+          fi
           if [ -s "$RUNNER_TEMP/carte" ]; then npx -y wrangler@4 secret put IPROYAL_CARTE < "$RUNNER_TEMP/carte" > /dev/null 2>&1 && echo "§ ✅ IPROYAL_CARTE posé (carte enregistrée de James)" || echo "§ ❌ IPROYAL_CARTE pas posé"; rm -f "$RUNNER_TEMP/carte"; fi
           yes | npx -y wrangler@4 secret delete CONTROLE_ABO > /dev/null 2>&1 && echo "§ ✅ clé jetable effacée" || echo "§ ⚠ clé jetable pas effacée"
           for i in 1 2 3 4 5 6 7 8; do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $k" https://studio.ramesrd.com/vinted/controle/abo); [ "$c" = 404 ] && break; done
