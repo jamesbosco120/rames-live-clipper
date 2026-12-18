@@ -6,7 +6,7 @@ name: Robot – Chrome Web Store
 
 on:
   schedule:
-    - cron: "7 * * * *"   # chaque heure : publier tout de suite une version validée ; à 19 h UTC (20 h Paris) seulement : envoyer la toute dernière version (1 envoi par jour)
+    - cron: "7,37 * * * *"   # toutes les 30 min : publier tout de suite une version validée, envoyer la plus récente dès qu'elle est dans le code, puis ordre « mets-toi à jour » aux robots
   workflow_dispatch:
     inputs:
       action:
@@ -53,8 +53,7 @@ jobs:
           ACTION: ${{ inputs.action || 'soir' }}
           PANNE: ${{ inputs.panne }}
         run: |
-          # 18/12, 17 h 39 (James) : UN SEUL envoi par jour, le soir (19 h UTC = 20 h Paris) ; les autres heures ne font que publier une version validée.
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%H)" != 19 ]; then ACTION=publier; fi
+          # 18/12, 21 h 23 (James, remplace « 1 envoi par jour ») : on envoie DÈS QU'UNE VERSION EST PRÊTE, toujours la plus récente (examen d'une plus ancienne annulé).
           set +e
           k=$(openssl rand -hex 32); echo "::add-mask::$k"
           printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
@@ -62,6 +61,8 @@ jobs:
           S=https://studio.ramesrd.com/vinted
           if [ -n "$PANNE" ]; then p=$([ "$PANNE" = "-" ] && echo "" || echo "$PANNE"); corps=$(python3 -c "import json,sys;print(json.dumps({'panne':sys.argv[1]}))" "$p")
             for i in 1 2 3 4 5 6; do sleep 10; c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); [ "$c" = 200 ] && break; done; echo "§ message de panne rangé ($c)"; fi
+            # 18/12 (James 21 h 02) : après chaque passage, l'usine annonce aux robots la version servie par le Store → ils se mettent à jour seuls, entre deux tâches.
+            if [ "$ACTION" != etat ]; then m=$(curl -s -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' $S/controle/robots_maj | python3 -c "import json,sys;j=json.load(sys.stdin);print(j.get('version_annoncee') or '?')" 2>/dev/null); echo "§ ordre « mets-toi à jour » envoyé aux robots (version annoncée : ${m:-?})"; fi
           for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/t.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' $S/controle/cws_acces); [ "$c" = 200 ] || [ "$c" = 409 ] && break; done
           T=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/t.json')).get('access_token',''))" 2>/dev/null); M=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/t.json')).get('message',''))" 2>/dev/null); rm -f "$RUNNER_TEMP/t.json"
           if [ -z "$T" ]; then echo "§ ⚠ pas de jeton Store (réponse $c : $M)"; fermer; exit 0; fi
@@ -126,5 +127,6 @@ jobs:
           EV=$([ -n "$SUBST" ] && [ "$SUBST" != PUBLISHED ] && [ "$SUBST" != REJECTED ] && [ "$SUBST" != CANCELLED ] && echo "$SUBV" || echo "")
           corps=$(python3 -c "import json,sys;print(json.dumps({'store':{'publiee':sys.argv[1],'en_verification':sys.argv[2],'etat':sys.argv[3],'soumis_le':sys.argv[4]}}))" "$PUBV" "$EV" "$SUBST" "${SOUMIS:-}")
           for i in 1 2 3 4 5 6; do c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); [ "$c" = 200 ] && break; sleep 10; done; echo "§ statut public mis à jour ($c) : https://ramesrd.com/statut.json"   # 18/12 : 404 vu une fois (clé pas encore partout) → on réessaie
+          if [ "$ACTION" != etat ]; then m=$(curl -s -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' $S/controle/robots_maj | python3 -c "import json,sys;j=json.load(sys.stdin);print(j.get('version_annoncee') or '?')" 2>/dev/null); echo "§ ordre « mets-toi à jour » envoyé aux robots (version annoncée : ${m:-?})"; fi   # 18/12 (James 21 h 02)
           [ "$SUBST" = REJECTED ] && echo "§ ❌ version refusée par Google : voir le tableau de bord développeur"
           fermer
