@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
+        options: [non, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
         default: non
 
 permissions:
@@ -236,6 +236,9 @@ jobs:
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
           elif q=="fiche_test":
             print("§ fiche de test (compte de test) :",("créée · photos "+str(j.get("photos"))) if j.get("id") else ("déjà là · "+str(j.get("statut")) if j.get("deja") else "non"),"· photos ratées",len(j.get("ratees") or []),"·",str(j.get("message") or "")[:160])
+          elif q=="msg_erreurs":
+            print("§ cartes message / offre en erreur :",j.get("total"))
+            for x in j.get("resume") or []: print("§",x.get("compte"),"·",x.get("carte"),"·",x.get("action"),"·",x.get("statut"),"·",str(x.get("le") or "")[:16],"·",x.get("erreur"))
           elif q=="robot_preuve":
             sv=j.get("serveur") or {}; rb=j.get("robot") or {}
             print("§ mode du compte de test :",j.get("mode"),"· forcé en lecture maintenant",j.get("mode_force_lecture"))
@@ -292,7 +295,7 @@ jobs:
             if len(cs)==1: open(os.environ["RUNNER_TEMP"]+"/carte","w").write(str(cs[0].get("id")))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
-          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ] || [ "$QUOI" = vinted_fenetre ] || [ "$QUOI" = etiquette_essai ] || [ "$QUOI" = robot_preuve ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
+          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ] || [ "$QUOI" = vinted_fenetre ] || [ "$QUOI" = etiquette_essai ] || [ "$QUOI" = robot_preuve ] || [ "$QUOI" = msg_erreurs ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
             printf %s "$CLE_PUB" | base64 -d > "$RUNNER_TEMP/pub.pem"; ks=$(openssl rand -hex 32)
             echo "§ CLE $(printf %s "$ks" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep | base64 -w0)"
             openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$ks" -in "$RUNNER_TEMP/ct.json" | base64 -w0 | fold -w 30000 | sed 's/^/§ DETAILP /'   # 18/12 : en morceaux (une ligne trop longue est coupée par GitHub)
