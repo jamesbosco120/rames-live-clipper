@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
+        options: [non, pub_test, pub_normal, fiche_acne, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
         default: non
 
 permissions:
@@ -236,6 +236,8 @@ jobs:
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
           elif q=="fiche_test":
             print("§ fiche de test (compte de test) :",("créée · photos "+str(j.get("photos"))) if j.get("id") else ("déjà là · "+str(j.get("statut")) if j.get("deja") else "non"),"· photos ratées",len(j.get("ratees") or []),"·",str(j.get("message") or "")[:160])
+          elif q in ("pub_test","pub_normal"): print("§ publications Vinted",j.get("compte"),": mode",j.get("mode"),"· pause",j.get("ecart_min"),"min · jusqu'à",j.get("fin"))
+          elif q=="fiche_acne": print("§ fiche complétée :","✅ "+str(j.get("titre"))+" · photos "+str(j.get("photos"))+" · champs "+",".join(j.get("champs") or []) if j.get("ok") else "❌ "+str(j.get("message")))
           elif q=="msg_erreurs":
             print("§ cartes message / offre en erreur :",j.get("total"))
             for x in j.get("resume") or []: print("§",x.get("compte"),"·",x.get("carte"),"·",x.get("action"),"·",x.get("statut"),"·",str(x.get("le") or "")[:16],"·",x.get("erreur"))
