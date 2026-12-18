@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre]
         default: non
 
 permissions:
@@ -233,6 +233,9 @@ jobs:
             print("§ serveur Hetzner :","✅ créé" if sv.get("ok") else "❌ "+str(sv.get("raison")),"·",sv.get("type") or "","·",sv.get("lieu") or "")
             if px.get("ligne"): open(os.environ["RUNNER_TEMP"]+"/ligne","w").write(px["ligne"])
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
+          elif q=="vinted_fenetre":
+            print("§ fenêtre Vinted : état",j.get("etat"),"· demandée maintenant",j.get("prepare"),"· lien présent",bool((j.get("capture_test") or {}).get("lien")),"· le lien répond",j.get("lien_repond"),"· serveurs robot",j.get("serveurs"))
+            if j.get("message"): print("§ message du robot :",str(j.get("message"))[:300])
           elif q=="serveur_garde":
             sv=j.get("serveur") or {}
             print("§ nouvel essai de connexion sans retaper :","✅ demandé" if j.get("relance") else "non (pas d'erreur en cours)")
@@ -277,7 +280,7 @@ jobs:
             if len(cs)==1: open(os.environ["RUNNER_TEMP"]+"/carte","w").write(str(cs[0].get("id")))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
-          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
+          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ] || [ "$QUOI" = vinted_fenetre ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
             printf %s "$CLE_PUB" | base64 -d > "$RUNNER_TEMP/pub.pem"; ks=$(openssl rand -hex 32)
             echo "§ CLE $(printf %s "$ks" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep | base64 -w0)"
             openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$ks" -in "$RUNNER_TEMP/ct.json" | base64 -w0 | fold -w 30000 | sed 's/^/§ DETAILP /'   # 18/12 : en morceaux (une ligne trop longue est coupée par GitHub)
