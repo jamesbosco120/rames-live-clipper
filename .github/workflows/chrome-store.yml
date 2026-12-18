@@ -1,5 +1,5 @@
 # Lanceur PUBLIC « Robot – Chrome Web Store » (James, 17/12/2026, 11 h 47) : chaque nouvelle version du robot part toute seule au Chrome Web Store
-# 18/12 (règle permanente de James) : une version validée par Google est publiée TOUT DE SUITE (envoi en DEFAULT_PUBLISH + passage chaque heure qui publie une version STAGED), puis la suivante part aussitôt.
+# 18/12, 17 h 36 (règle permanente de James) : on envoie TOUJOURS seulement la dernière version (examen d'une plus ancienne annulé) ; une version validée est publiée tout de suite (DEFAULT_PUBLISH + passage chaque heure) et la dernière part aussitôt.
 # Le statut public (https://ramesrd.com/statut.json) suit tout seul. Rien de secret dans le journal : le jeton court est masqué, la clé longue reste dans le Studio.
 # À remplir une fois (Settings > Secrets and variables > Actions > Variables) : CWS_PUBLISHER_ID (non secret ; CWS_ITEM_ID a une valeur par défaut). « Autoriser » : https://studio.ramesrd.com/vinted/admin/cws
 name: Robot – Chrome Web Store
@@ -107,6 +107,11 @@ jobs:
           if [ "$ACTION" != etat ] && [ "$SUBST" = STAGED ]; then   # 18/12 (James) : validée = publiée tout de suite, jamais en attente du soir
             c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"publishType":"DEFAULT_PUBLISH"}' "$API/v2/publishers/$PUB/items/$ITEM:publish")
             echo "§ version $SUBV validée par Google : publiée maintenant ($c)"; read PUBST PUBV SUBST SUBV <<< "$(etat)"
+          fi
+          # 18/12, 17 h 36 (James) : jamais les versions une par une. Une version EN EXAMEN plus ancienne que le code → examen annulé, on envoie directement la dernière (elle contient les précédentes).
+          if [ "$ACTION" != etat ] && [ -n "$SUBST" ] && [ "$SUBST" != PUBLISHED ] && [ "$SUBST" != REJECTED ] && [ "$SUBST" != CANCELLED ] && [ "$SUBST" != STAGED ] && [ "$(plus_recente "$ICI" "$SUBV")" = oui ]; then
+            c=$(curl -s -o "$RUNNER_TEMP/an.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Length: 0" "$API/v2/publishers/$PUB/items/$ITEM:cancelSubmission")
+            echo "§ examen de la $SUBV annulé ($c) : la $ICI part à sa place"; read PUBST PUBV SUBST SUBV <<< "$(etat)"
           fi
           if [ "$ACTION" != etat ] && [ -z "$SUBST" -o "$SUBST" = PUBLISHED -o "$SUBST" = REJECTED -o "$SUBST" = CANCELLED ] && [ "$(plus_recente "$ICI" "$PUBV")" = oui ]; then
             (cd ../../outils/extension-vinted && zip -qr -X "$RUNNER_TEMP/robot.zip" . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*')
