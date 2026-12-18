@@ -117,6 +117,6 @@ jobs:
           fi
           EV=$([ -n "$SUBST" ] && [ "$SUBST" != PUBLISHED ] && [ "$SUBST" != REJECTED ] && [ "$SUBST" != CANCELLED ] && echo "$SUBV" || echo "")
           corps=$(python3 -c "import json,sys;print(json.dumps({'store':{'publiee':sys.argv[1],'en_verification':sys.argv[2],'etat':sys.argv[3],'soumis_le':sys.argv[4]}}))" "$PUBV" "$EV" "$SUBST" "${SOUMIS:-}")
-          c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); echo "§ statut public mis à jour ($c) : https://ramesrd.com/statut.json"
+          for i in 1 2 3 4 5 6; do c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$corps" $S/controle/statut); [ "$c" = 200 ] && break; sleep 10; done; echo "§ statut public mis à jour ($c) : https://ramesrd.com/statut.json"   # 18/12 : 404 vu une fois (clé pas encore partout) → on réessaie
           [ "$SUBST" = REJECTED ] && echo "§ ❌ version refusée par Google : voir le tableau de bord développeur"
           fermer
