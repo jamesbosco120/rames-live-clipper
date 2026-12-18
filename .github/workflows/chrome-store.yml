@@ -1,12 +1,12 @@
 # Lanceur PUBLIC « Robot – Chrome Web Store » (James, 17/12/2026, 11 h 47) : chaque nouvelle version du robot part toute seule au Chrome Web Store
-# par l'API officielle v2, en PUBLICATION DIFFÉRÉE (STAGED_PUBLISH : validée par Google, elle attend), puis elle est publiée LE SOIR, hors heures de vente.
+# 18/12 (règle permanente de James) : une version validée par Google est publiée TOUT DE SUITE (envoi en DEFAULT_PUBLISH + passage chaque heure qui publie une version STAGED), puis la suivante part aussitôt.
 # Le statut public (https://ramesrd.com/statut.json) suit tout seul. Rien de secret dans le journal : le jeton court est masqué, la clé longue reste dans le Studio.
 # À remplir une fois (Settings > Secrets and variables > Actions > Variables) : CWS_PUBLISHER_ID (non secret ; CWS_ITEM_ID a une valeur par défaut). « Autoriser » : https://studio.ramesrd.com/vinted/admin/cws
 name: Robot – Chrome Web Store
 
 on:
   schedule:
-    - cron: "41 20 * * *"   # chaque soir ~21 h 41 (Paris, hiver) : publier ce qui est validé, sinon envoyer la nouvelle version
+    - cron: "41 * * * *"   # 18/12 (règle permanente de James) : chaque heure, publier TOUT DE SUITE ce que Google a validé, puis envoyer la version suivante
   workflow_dispatch:
     inputs:
       action:
@@ -104,15 +104,16 @@ jobs:
           ICI=$(python3 -c "import json;print(json.load(open('../../outils/extension-vinted/manifest.json'))['version'])")
           echo "§ Store : publiée $PUBV ($PUBST) · soumise $SUBV ($SUBST) · version du code $ICI"
           plus_recente() { python3 -c "import sys;a=[int(x) for x in sys.argv[1].split('.')];b=[int(x) for x in (sys.argv[2] or '0').split('.')];print('oui' if a>b else 'non')" "$1" "$2"; }
-          if [ "$ACTION" = soir ] && [ "$SUBST" = STAGED ]; then
+          if [ "$ACTION" != etat ] && [ "$SUBST" = STAGED ]; then   # 18/12 (James) : validée = publiée tout de suite, jamais en attente du soir
             c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"publishType":"DEFAULT_PUBLISH"}' "$API/v2/publishers/$PUB/items/$ITEM:publish")
-            echo "§ version $SUBV validée par Google : publiée ce soir ($c)"; read PUBST PUBV SUBST SUBV <<< "$(etat)"
-          elif [ "$ACTION" != etat ] && [ -z "$SUBST" -o "$SUBST" = PUBLISHED -o "$SUBST" = REJECTED -o "$SUBST" = CANCELLED ] && [ "$(plus_recente "$ICI" "$PUBV")" = oui ]; then
+            echo "§ version $SUBV validée par Google : publiée maintenant ($c)"; read PUBST PUBV SUBST SUBV <<< "$(etat)"
+          fi
+          if [ "$ACTION" != etat ] && [ -z "$SUBST" -o "$SUBST" = PUBLISHED -o "$SUBST" = REJECTED -o "$SUBST" = CANCELLED ] && [ "$(plus_recente "$ICI" "$PUBV")" = oui ]; then
             (cd ../../outils/extension-vinted && zip -qr -X "$RUNNER_TEMP/robot.zip" . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*')
             u=$(curl -s -o "$RUNNER_TEMP/up.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -T "$RUNNER_TEMP/robot.zip" "$API/upload/v2/publishers/$PUB/items/$ITEM:upload")
             echo "§ envoi du zip $ICI : $u $(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/up.json')).get('uploadState',''))" 2>/dev/null)"
-            c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"publishType":"STAGED_PUBLISH"}' "$API/v2/publishers/$PUB/items/$ITEM:publish")
-            echo "§ soumise à Google en publication différée ($c) : elle attendra le soir après validation"
+            c=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"publishType":"DEFAULT_PUBLISH"}' "$API/v2/publishers/$PUB/items/$ITEM:publish")
+            echo "§ soumise à Google ($c) : publiée toute seule dès qu'elle est validée"
             SOUMIS=$(date -u +%Y-%m-%dT%H:%M:%SZ); read PUBST PUBV SUBST SUBV <<< "$(etat)"
           fi
           EV=$([ -n "$SUBST" ] && [ "$SUBST" != PUBLISHED ] && [ "$SUBST" != REJECTED ] && [ "$SUBST" != CANCELLED ] && echo "$SUBV" || echo "")
