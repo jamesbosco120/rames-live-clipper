@@ -1,12 +1,12 @@
 # Lanceur PUBLIC « Robot – Chrome Web Store » (James, 17/12/2026, 11 h 47) : chaque nouvelle version du robot part toute seule au Chrome Web Store
-# 18/12, 17 h 36 (règle permanente de James) : on envoie TOUJOURS seulement la dernière version (examen d'une plus ancienne annulé) ; une version validée est publiée tout de suite (DEFAULT_PUBLISH + passage chaque heure) et la dernière part aussitôt.
+# 18/12, 17 h 36 + 17 h 39 (règle permanente de James) : UN SEUL envoi par jour, le soir (~20 h), avec la toute dernière version (un examen en cours n'est remplacé qu'à ce moment-là) ; une version validée est publiée tout de suite (passage chaque heure).
 # Le statut public (https://ramesrd.com/statut.json) suit tout seul. Rien de secret dans le journal : le jeton court est masqué, la clé longue reste dans le Studio.
 # À remplir une fois (Settings > Secrets and variables > Actions > Variables) : CWS_PUBLISHER_ID (non secret ; CWS_ITEM_ID a une valeur par défaut). « Autoriser » : https://studio.ramesrd.com/vinted/admin/cws
 name: Robot – Chrome Web Store
 
 on:
   schedule:
-    - cron: "41 * * * *"   # 18/12 (règle permanente de James) : chaque heure, publier TOUT DE SUITE ce que Google a validé, puis envoyer la version suivante
+    - cron: "7 * * * *"   # chaque heure : publier tout de suite une version validée ; à 19 h UTC (20 h Paris) seulement : envoyer la toute dernière version (1 envoi par jour)
   workflow_dispatch:
     inputs:
       action:
@@ -53,6 +53,8 @@ jobs:
           ACTION: ${{ inputs.action || 'soir' }}
           PANNE: ${{ inputs.panne }}
         run: |
+          # 18/12, 17 h 39 (James) : UN SEUL envoi par jour, le soir (19 h UTC = 20 h Paris) ; les autres heures ne font que publier une version validée.
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%H)" != 19 ]; then ACTION=publier; fi
           set +e
           k=$(openssl rand -hex 32); echo "::add-mask::$k"
           printf %s "$k" | npx -y wrangler@4 secret put CONTROLE_ABO > /dev/null 2>&1 || { echo "§ ❌ clé jetable pas posée"; exit 1; }
@@ -82,7 +84,7 @@ jobs:
             DV=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/d.json')).get('crxVersion',''))" 2>/dev/null); ICI=$(python3 -c "import json;print(json.load(open('../../outils/extension-vinted/manifest.json'))['version'])")
             echo "§ Store (v1.1) : brouillon $DV · version du code $ICI"
             [ -z "$DV" ] && raison "$RUNNER_TEMP/d.json"
-            if [ "$ACTION" != etat ] && [ "$DV" != "$ICI" ]; then
+            if [ "$ACTION" != etat ] && [ "$ACTION" != publier ] && [ "$DV" != "$ICI" ]; then
               (cd ../../outils/extension-vinted && zip -qr -X "$RUNNER_TEMP/robot.zip" . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*')
               u=$(curl -s -o "$RUNNER_TEMP/up.json" -w '%{http_code}' -X PUT -H "Authorization: Bearer $T" -H "x-goog-api-version: 2" -T "$RUNNER_TEMP/robot.zip" "$G/upload/chromewebstore/v1.1/items/$ITEM")
               echo "§ envoi du zip $ICI (v1.1) : $u $(python3 -c "import json;j=json.load(open('$RUNNER_TEMP/up.json'));print(j.get('uploadState',''),' '.join(e.get('error_detail','') for e in j.get('itemError',[]) or []))" 2>/dev/null)"
@@ -109,11 +111,11 @@ jobs:
             echo "§ version $SUBV validée par Google : publiée maintenant ($c)"; read PUBST PUBV SUBST SUBV <<< "$(etat)"
           fi
           # 18/12, 17 h 36 (James) : jamais les versions une par une. Une version EN EXAMEN plus ancienne que le code → examen annulé, on envoie directement la dernière (elle contient les précédentes).
-          if [ "$ACTION" != etat ] && [ -n "$SUBST" ] && [ "$SUBST" != PUBLISHED ] && [ "$SUBST" != REJECTED ] && [ "$SUBST" != CANCELLED ] && [ "$SUBST" != STAGED ] && [ "$(plus_recente "$ICI" "$SUBV")" = oui ]; then
+          if [ "$ACTION" != etat ] && [ "$ACTION" != publier ] && [ -n "$SUBST" ] && [ "$SUBST" != PUBLISHED ] && [ "$SUBST" != REJECTED ] && [ "$SUBST" != CANCELLED ] && [ "$SUBST" != STAGED ] && [ "$(plus_recente "$ICI" "$SUBV")" = oui ]; then
             c=$(curl -s -o "$RUNNER_TEMP/an.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H "Content-Length: 0" "$API/v2/publishers/$PUB/items/$ITEM:cancelSubmission")
             echo "§ examen de la $SUBV annulé ($c) : la $ICI part à sa place"; read PUBST PUBV SUBST SUBV <<< "$(etat)"
           fi
-          if [ "$ACTION" != etat ] && [ -z "$SUBST" -o "$SUBST" = PUBLISHED -o "$SUBST" = REJECTED -o "$SUBST" = CANCELLED ] && [ "$(plus_recente "$ICI" "$PUBV")" = oui ]; then
+          if [ "$ACTION" != etat ] && [ "$ACTION" != publier ] && [ -z "$SUBST" -o "$SUBST" = PUBLISHED -o "$SUBST" = REJECTED -o "$SUBST" = CANCELLED ] && [ "$(plus_recente "$ICI" "$PUBV")" = oui ]; then
             (cd ../../outils/extension-vinted && zip -qr -X "$RUNNER_TEMP/robot.zip" . -x 'node_modules/*' 'essai*' 'store/*' '*.md' 'test*' '.*')
             u=$(curl -s -o "$RUNNER_TEMP/up.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -T "$RUNNER_TEMP/robot.zip" "$API/upload/v2/publishers/$PUB/items/$ITEM:upload")
             echo "§ envoi du zip $ICI : $u $(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/up.json')).get('uploadState',''))" 2>/dev/null)"
