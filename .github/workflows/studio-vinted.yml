@@ -250,7 +250,7 @@ jobs:
           elif q.startswith("gemini_"):
             px=j.get("proxy") or {}; sv=j.get("serveur") or {}; r=j.get("retouches") or {}
             if q=="gemini_garde": print("§ proxy 30 jours :",json.dumps(px,ensure_ascii=False),"· serveur :","✅ "+("déjà allumé" if sv.get("deja") else "créé") if sv.get("ok") else "❌ "+str(sv.get("raison")))
-            elif q=="gemini_retouches": print("§ retouches mises en file :",j.get("ajoutees"))
+            elif q=="gemini_retouches": print("§ retouches mises en file :",j.get("ajoutees"),"· diag :",json.dumps(j.get("diag") or {},ensure_ascii=False))
             elif q=="gemini_fin": print("§ serveur(s) supprimé(s) :",j.get("supprimes"),"· OK",j.get("tous_ok"),"· restants",j.get("restants"))
             else:
               print("§ Gemini test : état",j.get("etat"),"· fenêtre ouverte",j.get("fenetre"),"· le lien répond",j.get("lien_repond"),"· proxy",j.get("proxy"),"· serveurs",j.get("serveurs"),"·",j.get("message") or "")
