@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve]
+        options: [non, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test]
         default: non
 
 permissions:
@@ -208,7 +208,8 @@ jobs:
           if [ "$QUOI" = admin_garde ]; then [ -s .admin_email ] && npx -y wrangler@4 secret put ADMIN_EMAIL < .admin_email > /dev/null 2>&1 && echo "§ ✅ ADMIN_EMAIL réécrit (adresse de James, non affichée)" || echo "§ ❌ ADMIN_EMAIL pas réécrit"
             c1=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/api/kpi); c2=$(curl -s -o "$RUNNER_TEMP/fx.json" -w '%{http_code}' -H "X-Studio-Qui: %7B%22admin%22%3Atrue%7D" https://studio.ramesrd.com/vinted/api/kpi)
             grep -q '"installations"' "$RUNNER_TEMP/fx.json" && echo "§ ❌ en-tête admin forgé ACCEPTÉ ($c2)" || echo "§ ✅ sans connexion : $c1 · en-tête admin forgé : $c2 (refusé)"; rm -f "$RUNNER_TEMP/fx.json"; fi
-          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d '{}' "https://studio.ramesrd.com/vinted/controle/$QUOI"); [ "$c" = 200 ] && break; done
+          CORPS='{}'; [ "$QUOI" = fiche_test ] && [ -s essais/fiche-test.json ] && CORPS="$(cat essais/fiche-test.json)"   # 18/12 : la fiche du test vient du dépôt PRIVÉ, jamais du journal
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$CORPS" "https://studio.ramesrd.com/vinted/controle/$QUOI"); [ "$c" = 200 ] && break; done
           echo "§ réponse $c"
           # Journal PUBLIC : file = titres, prix, coefficient (jamais l'achat) ; stripe_menage = résumé ; gratuits = seulement le nombre en clair, le détail chiffré.
           python3 - "$RUNNER_TEMP/ct.json" <<'PY'
@@ -233,6 +234,8 @@ jobs:
             print("§ serveur Hetzner :","✅ créé" if sv.get("ok") else "❌ "+str(sv.get("raison")),"·",sv.get("type") or "","·",sv.get("lieu") or "")
             if px.get("ligne"): open(os.environ["RUNNER_TEMP"]+"/ligne","w").write(px["ligne"])
             open(os.environ["RUNNER_TEMP"]+"/debut","w").write(j.get("debut") or "")
+          elif q=="fiche_test":
+            print("§ fiche de test (compte de test) :",("créée · photos "+str(j.get("photos"))) if j.get("id") else ("déjà là · "+str(j.get("statut")) if j.get("deja") else "non"),"· photos ratées",len(j.get("ratees") or []),"·",str(j.get("message") or "")[:160])
           elif q=="robot_preuve":
             sv=j.get("serveur") or {}; rb=j.get("robot") or {}
             print("§ mode du compte de test :",j.get("mode"),"· forcé en lecture maintenant",j.get("mode_force_lecture"))
