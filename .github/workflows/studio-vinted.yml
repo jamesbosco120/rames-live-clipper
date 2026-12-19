@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
+        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, decisions_1602, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
         default: non
 
 permissions:
@@ -245,6 +245,7 @@ jobs:
           elif q in ("pub_test","pub_normal"): print("§ publications Vinted",j.get("compte"),": mode",j.get("mode"),"· pause",j.get("ecart_min"),"min · jusqu'à",j.get("fin"))
           elif q=="acne_photo": print("§ photo Acne :", "lue (chiffrée) · photos dans la fiche", j.get("photos") if j.get("ok") else "❌ "+str(j.get("message")))
           elif q=="acne_recadrages": print("§ recadrages Acne :", ("✅ photos dans la fiche "+str(j.get("photos"))) if j.get("ok") else "❌ "+str(j.get("message")))
+          elif q=="decisions_1602": print("§ décisions 16 h 02 :", ",".join(j.get("fait") or []) if j.get("ok") else "❌")
           elif q=="relancer_fiches": print("§ fiches relancées :", len(j.get("relancees") or []) if j.get("ok") else "❌")
           elif q=="fiche_acne": print("§ fiche complétée :","✅ "+str(j.get("titre"))+" · photos "+str(j.get("photos"))+" · champs "+",".join(j.get("champs") or []) if j.get("ok") else "❌ "+str(j.get("message")))
           elif q=="msg_erreurs":
