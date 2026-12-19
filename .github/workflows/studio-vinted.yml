@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
+        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
         default: non
 
 permissions:
@@ -208,8 +208,9 @@ jobs:
           if [ "$QUOI" = admin_garde ]; then [ -s .admin_email ] && npx -y wrangler@4 secret put ADMIN_EMAIL < .admin_email > /dev/null 2>&1 && echo "§ ✅ ADMIN_EMAIL réécrit (adresse de James, non affichée)" || echo "§ ❌ ADMIN_EMAIL pas réécrit"
             c1=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/api/kpi); c2=$(curl -s -o "$RUNNER_TEMP/fx.json" -w '%{http_code}' -H "X-Studio-Qui: %7B%22admin%22%3Atrue%7D" https://studio.ramesrd.com/vinted/api/kpi)
             grep -q '"installations"' "$RUNNER_TEMP/fx.json" && echo "§ ❌ en-tête admin forgé ACCEPTÉ ($c2)" || echo "§ ✅ sans connexion : $c1 · en-tête admin forgé : $c2 (refusé)"; rm -f "$RUNNER_TEMP/fx.json"; fi
-          CORPS='{}'; [ "$QUOI" = fiche_test ] && [ -s essais/fiche-test.json ] && CORPS="$(cat essais/fiche-test.json)"   # 18/12 : la fiche du test vient du dépôt PRIVÉ, jamais du journal
-          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "$CORPS" "https://studio.ramesrd.com/vinted/controle/$QUOI"); [ "$c" = 200 ] && break; done
+          CORPS='{}'; [ "$QUOI" = fiche_test ] && [ -s essais/fiche-test.json ] && CORPS="$(cat essais/fiche-test.json)"
+          printf %s "$CORPS" > "$RUNNER_TEMP/corps.json"; [ "$QUOI" = acne_recadrages ] && [ -s essais/acne-recadrages.json ] && cp essais/acne-recadrages.json "$RUNNER_TEMP/corps.json"   # 19/12 : recadrages de la VRAIE photo, depuis le dépôt PRIVÉ   # 18/12 : la fiche du test vient du dépôt PRIVÉ, jamais du journal
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" --data-binary @"$RUNNER_TEMP/corps.json" "https://studio.ramesrd.com/vinted/controle/$QUOI"); [ "$c" = 200 ] && break; done
           echo "§ réponse $c"
           # Journal PUBLIC : file = titres, prix, coefficient (jamais l'achat) ; stripe_menage = résumé ; gratuits = seulement le nombre en clair, le détail chiffré.
           python3 - "$RUNNER_TEMP/ct.json" <<'PY'
@@ -242,6 +243,8 @@ jobs:
           elif q=="fiche_test":
             print("§ fiche de test (compte de test) :",("créée · photos "+str(j.get("photos"))) if j.get("id") else ("déjà là · "+str(j.get("statut")) if j.get("deja") else "non"),"· photos ratées",len(j.get("ratees") or []),"·",str(j.get("message") or "")[:160])
           elif q in ("pub_test","pub_normal"): print("§ publications Vinted",j.get("compte"),": mode",j.get("mode"),"· pause",j.get("ecart_min"),"min · jusqu'à",j.get("fin"))
+          elif q=="acne_photo": print("§ photo Acne :", "lue (chiffrée) · photos dans la fiche", j.get("photos") if j.get("ok") else "❌ "+str(j.get("message")))
+          elif q=="acne_recadrages": print("§ recadrages Acne :", ("✅ photos dans la fiche "+str(j.get("photos"))) if j.get("ok") else "❌ "+str(j.get("message")))
           elif q=="relancer_fiches": print("§ fiches relancées :", len(j.get("relancees") or []) if j.get("ok") else "❌")
           elif q=="fiche_acne": print("§ fiche complétée :","✅ "+str(j.get("titre"))+" · photos "+str(j.get("photos"))+" · champs "+",".join(j.get("champs") or []) if j.get("ok") else "❌ "+str(j.get("message")))
           elif q=="msg_erreurs":
@@ -303,7 +306,7 @@ jobs:
             if len(cs)==1: open(os.environ["RUNNER_TEMP"]+"/carte","w").write(str(cs[0].get("id")))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
-          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ] || [ "$QUOI" = vinted_fenetre ] || [ "$QUOI" = etiquette_essai ] || [ "$QUOI" = robot_preuve ] || [ "$QUOI" = msg_erreurs ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
+          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = acne_photo ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ] || [ "$QUOI" = vinted_fenetre ] || [ "$QUOI" = etiquette_essai ] || [ "$QUOI" = robot_preuve ] || [ "$QUOI" = msg_erreurs ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
             printf %s "$CLE_PUB" | base64 -d > "$RUNNER_TEMP/pub.pem"; ks=$(openssl rand -hex 32)
             echo "§ CLE $(printf %s "$ks" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep | base64 -w0)"
             openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$ks" -in "$RUNNER_TEMP/ct.json" | base64 -w0 | fold -w 30000 | sed 's/^/§ DETAILP /'   # 18/12 : en morceaux (une ligne trop longue est coupée par GitHub)
