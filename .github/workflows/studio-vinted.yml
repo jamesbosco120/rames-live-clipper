@@ -219,7 +219,9 @@ jobs:
           q=os.environ["QUOI"]
           if q=="file":
             for r in j.get("robots",[]): print("§ robot",r.get("version"),"· mode",r.get("mode"),"· vu",r.get("vu_le"),"· capacités",r.get("capacites"),"· derniers Chrome",r.get("vus"),"· gemini",r.get("gemini"),"vu",r.get("gemini_vu_le"),"· etat",r.get("etat"),"pause",r.get("pause"),r.get("pause_robot"),"· ailleurs",r.get("ailleurs"),"· maj",r.get("nouvelle_version"))
-            for x in j.get("en_ligne",[]): print("§ en ligne ·",x.get("titre"),"·",x.get("statut"),"·",x.get("lien"))
+            for x in j.get("en_ligne",[]):
+              print("§ en ligne ·",x.get("titre"),"·",x.get("statut"),"·",x.get("lien"))
+              for k,v in (x.get("verif") or {}).items(): print("§     ",k,"✅" if v.get("ok") else ("❌" if v.get("ok") is False else "?"),"· voulu",v.get("voulu"),"· vu",v.get("vu"),"· corrigé" if v.get("corrige_envoye") else "")
             e=j.get("essai") or {}
             if e: print("§ essai à blanc : robot",e.get("v"),"· réussi" if e.get("ok") else "· RATÉ","·",e.get("titre"),"·",e.get("le"),"·",(e.get("raison") or "")[:200]); [print("§   étape",x.get("nom"),"✅" if x.get("ok") else "❌",str(x.get("detail") or "")[:300]) for x in (e.get("etapes") or [])]; [print("§   pas mis :",m.get("champ"),"·",m.get("raison")) for m in (e.get("manques") or [])]
             for r in j.get("robots_james",[]): print("§ robot du compte de James",r.get("version"),"· mode",r.get("mode"),"· vu",r.get("vu_le"),"· capacités",r.get("capacites"))
