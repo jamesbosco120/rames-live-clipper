@@ -220,6 +220,8 @@ jobs:
           if q=="file":
             for r in j.get("robots",[]): print("§ robot",r.get("version"),"· mode",r.get("mode"),"· vu",r.get("vu_le"),"· capacités",r.get("capacites"),"· derniers Chrome",r.get("vus"),"· gemini",r.get("gemini"),"vu",r.get("gemini_vu_le"),"· etat",r.get("etat"),"pause",r.get("pause"),r.get("pause_robot"),"· ailleurs",r.get("ailleurs"),"· maj",r.get("nouvelle_version"))
             for x in j.get("en_ligne",[]): print("§ en ligne ·",x.get("titre"),"·",x.get("statut"),"·",x.get("lien"))
+            e=j.get("essai") or {}
+            if e: print("§ essai à blanc : robot",e.get("v"),"· réussi" if e.get("ok") else "· RATÉ","·",e.get("titre"),"·",e.get("le"),"·",(e.get("raison") or "")[:200]); [print("§   étape",x.get("nom"),"✅" if x.get("ok") else "❌",str(x.get("detail") or "")[:300]) for x in (e.get("etapes") or [])]; [print("§   pas mis :",m.get("champ"),"·",m.get("raison")) for m in (e.get("manques") or [])]
             for r in j.get("robots_james",[]): print("§ robot du compte de James",r.get("version"),"· mode",r.get("mode"),"· vu",r.get("vu_le"),"· capacités",r.get("capacites"))
             for f in j.get("fiches",[]): print("§",f.get("statut"),"·",f.get("titre"),"·",f.get("prix"),"€ · coef",f.get("coef"),"· mini",f.get("mini"),"·",f.get("photos"),"photo(s) · refaites",f.get("photos_refaites"),"· prêtes",f.get("photos_pretes"),"· marque",f.get("marque"),"· photos info",f.get("photos_info"),"· catégorie",f.get("categorie"),"· taille",f.get("taille"),"· desc",f.get("description"),"·",f.get("minutes"),"min · erreur",f.get("erreur"),"· état",f.get("etat"),"· desc:",(f.get("texte_description") or "")[:200],"· photos:"," ".join(f.get("photos_web") or []))
           elif q=="preparer":
