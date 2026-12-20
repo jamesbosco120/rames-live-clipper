@@ -76,6 +76,8 @@ jobs:
           EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
           EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
           EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
+          RAMES_DRIVE_RELAY_URL: ${{ secrets.RAMES_DRIVE_RELAY_URL }}
+          RAMES_DRIVE_RELAY_KEY: ${{ secrets.RAMES_DRIVE_RELAY_KEY }}
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
@@ -116,6 +118,7 @@ jobs:
           fi
           if [ -n "$NTFY_TOPIC" ]; then printf %s "$NTFY_TOPIC" | npx -y wrangler@4 secret put NTFY_TOPIC > /dev/null 2>&1 && echo "§ ✅ alertes ntfy branchées" || echo "§ ⚠ alertes ntfy pas branchées"; fi
           if [ -n "$NTFY_JETON" ]; then printf %s "$NTFY_JETON" | npx -y wrangler@4 secret put NTFY_JETON > /dev/null 2>&1 && echo "§ ✅ jeton ntfy posé (compte de James)" || echo "§ ⚠ jeton ntfy pas posé"; else echo "§ ℹ pas de jeton ntfy : alertes limitées par le quota partagé (429)"; fi
+          if [ -n "$RAMES_DRIVE_RELAY_URL" ] && [ -n "$RAMES_DRIVE_RELAY_KEY" ]; then ok=1; printf %s "$RAMES_DRIVE_RELAY_URL" | npx -y wrangler@4 secret put DRIVE_RELAY_URL > /dev/null 2>&1 || ok=0; printf %s "$RAMES_DRIVE_RELAY_KEY" | npx -y wrangler@4 secret put DRIVE_RELAY_KEY > /dev/null 2>&1 || ok=0; [ $ok = 1 ] && echo "§ ✅ relais QG branché (alerte robot muet)" || echo "§ ⚠ relais QG pas branché"; else echo "§ ℹ relais QG absent des secrets"; fi
           n=0; for v in EBAY_CLIENT_ID EBAY_CLIENT_SECRET EBAY_RUNAME; do
             if [ -n "${!v}" ]; then printf %s "${!v}" | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && n=$((n+1)); fi
           done
