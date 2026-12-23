@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, decisions_1602, publier_tests, nettoyer_prepa, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, stripe_essai, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test, installation_lire]
+        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, decisions_1602, publier_tests, nettoyer_prepa, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, stripe_essai, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test, installation_lire, ebay_lire]
         default: non
 
 permissions:
@@ -213,7 +213,7 @@ jobs:
             grep -q '"installations"' "$RUNNER_TEMP/fx.json" && echo "§ ❌ en-tête admin forgé ACCEPTÉ ($c2)" || echo "§ ✅ sans connexion : $c1 · en-tête admin forgé : $c2 (refusé)"; rm -f "$RUNNER_TEMP/fx.json"; fi
           CORPS='{}'; [ "$QUOI" = fiche_test ] && [ -s essais/fiche-test.json ] && CORPS="$(cat essais/fiche-test.json)"
           printf %s "$CORPS" > "$RUNNER_TEMP/corps.json"; [ "$QUOI" = acne_recadrages ] && [ -s essais/acne-recadrages.json ] && cp essais/acne-recadrages.json "$RUNNER_TEMP/corps.json"   # 19/12 : recadrages de la VRAIE photo, depuis le dépôt PRIVÉ   # 18/12 : la fiche du test vient du dépôt PRIVÉ, jamais du journal
-          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" --data-binary @"$RUNNER_TEMP/corps.json" "https://studio.ramesrd.com/vinted/controle/$QUOI"); [ "$c" = 200 ] && break; done
+          for i in 1 2 3 4 5 6 7; do sleep 10; c=$(curl -s -o "$RUNNER_TEMP/ct.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $k" -H "Content-Type: application/json" --data-binary @"$RUNNER_TEMP/corps.json" "https://studio.ramesrd.com/vinted/$( [ "$QUOI" = ebay_lire ] && echo plateformes/controle || echo controle )/$QUOI"); [ "$c" = 200 ] && break; done
           echo "§ réponse $c"
           # Journal PUBLIC : file = titres, prix, coefficient (jamais l'achat) ; stripe_menage = résumé ; gratuits = seulement le nombre en clair, le détail chiffré.
           python3 - "$RUNNER_TEMP/ct.json" <<'PY'
@@ -233,6 +233,7 @@ jobs:
           elif q=="preparer":
             for f in j.get("fiches",[]): print("§ prête à publier ·",f.get("titre"),"·",f.get("prix"),"€ ·",f.get("categorie"))
             print("§ fiches passées à publier :",len(j.get("fiches",[])))
+          elif q=="ebay_lire": print("§ eBay (lecture seule) :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="ebay": print("§ annonces eBay mises dans la file du robot :",len(j.get("ajoutes",[])),"· déjà en file :",len(j.get("deja",[])))
           elif q=="verif_vente": print("§ vente :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="stripe_webhook": print("§ webhook Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
