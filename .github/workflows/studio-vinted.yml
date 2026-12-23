@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, decisions_1602, publier_tests, nettoyer_prepa, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test]
+        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, decisions_1602, publier_tests, nettoyer_prepa, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test, installation_lire]
         default: non
 
 permissions:
@@ -295,6 +295,17 @@ jobs:
           elif q=="admin_garde":
             for r,v in (j.get("routes") or {}).items(): print("§ client abonné factice →",r,":",v.get("code"),"✅ Réservé à James" if v.get("refuse") else "❌ PAS refusé")
             print("§ routes admin fermées aux clients :","✅ toutes" if j.get("ok") else "❌ NON","· ADMIN_EMAIL posé",j.get("admin_email_pose"))
+          elif q=="installation_lire":
+            # 23/12 : vrais coûts (Hetzner + IPRoyal) en LECTURE SEULE : nombres, oui/non, dates et NOMS de clés seulement.
+            print("§ lecture : Hetzner",j.get("hetzner"),"· IPRoyal",j.get("iproyal"),"· ok",j.get("ok"))
+            print("§ serveurs robot :",j.get("serveurs"),"· allumés",j.get("serveurs_allumes"),"· heures ce mois",j.get("serveur_heures_mois"),"· coût serveur ce mois",j.get("serveur_mois_eur"),"€ · depuis la création",j.get("serveur_total_eur"),"€")
+            print("§ proxys :",j.get("proxys"),"· prix lu",j.get("proxys_prix_lu"),"· actifs",j.get("proxys_actifs"),"· montants",", ".join(j.get("proxy_montants") or []) or "aucun")
+            print("§ totaux (devises séparées) :",json.dumps(j.get("totaux") or {},ensure_ascii=False),"· comptes",j.get("comptes"),"· prochaine échéance",j.get("prochaine"))
+            print("§ prix non lus :",j.get("prix_non_lus_n"),"·",", ".join(j.get("prix_non_lus") or []) or "aucun")
+            for n,c in (j.get("cles") or {}).items():
+              c=c or {}
+              print("§ clés",n,": haut",",".join(str(x) for x in c.get("haut") or []) or c.get("lu"),"· éléments",c.get("elements"),"· élément",",".join(str(x) for x in c.get("element") or []))
+              for k,v in (c.get("sous") or {}).items(): print("§   sous-clés",n,k,":",",".join(str(x) for x in v))
           elif q=="serveur_lire":
             h=j.get("hetzner") or {}; i=j.get("iproyal") or {}
             print("§ Hetzner : jeton",h.get("jeton"),"· accepté",h.get("accepte"),"· serveurs robot en marche",len(h.get("serveurs") or []))
