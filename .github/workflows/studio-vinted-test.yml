@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       etape:
-        description: "deployer = mettre en ligne ; puis test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat"
+        description: "deployer = mettre en ligne ; puis test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat ; stripe_essai = paiement Extension de bout en bout (Stripe TEST)"
         type: choice
-        options: [deployer, test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat, ntfy_essai, securite]
+        options: [deployer, test_preparer, test_serveur_payer, test_extension_vers_serveur, test_echec, test_annuler, test_etat, ntfy_essai, securite, stripe_essai]
         default: deployer
 
 permissions:
