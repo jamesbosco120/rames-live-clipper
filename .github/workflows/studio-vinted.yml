@@ -41,7 +41,7 @@ on:
       controle:
         description: "Contrôle (15/12) : file = file de publication d'eleandra06 ; gratuits = comptes en formule gratuite (chiffré pour cle_publique) ; stripe_menage = ranger Stripe (mode test)"
         type: choice
-        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, decisions_1602, publier_tests, nettoyer_prepa, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test, installation_lire]
+        options: [non, pub_test, pub_normal, fiche_acne, relancer_fiches, decisions_1602, publier_tests, nettoyer_prepa, acne_photo, acne_recadrages, msg_erreurs, file, gratuits, stripe_menage, preparer, ebay, verif_vente, stripe_webhook, stripe_essai, serveur_lire, serveur_test, serveur_garde, serveur_fin, admin_garde, serveur_refaire, gemini_garde, gemini_lire, gemini_retouches, gemini_fin, gemini_fenetre, ntfy_essai, securite, vinted_fenetre, etiquette_essai, robot_preuve, fiche_test, pilote_test, installation_lire]
         default: non
 
 permissions:
@@ -236,6 +236,9 @@ jobs:
           elif q=="ebay": print("§ annonces eBay mises dans la file du robot :",len(j.get("ajoutes",[])),"· déjà en file :",len(j.get("deja",[])))
           elif q=="verif_vente": print("§ vente :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="stripe_webhook": print("§ webhook Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
+          elif q=="stripe_essai":
+            for x in j.get("etapes",[]): print("§","✅" if x.get("ok") else "❌",x.get("etape"),("· "+str(x.get("detail")))[:220] if x.get("detail") else "")
+            print("§ essai paiement Extension (Stripe TEST) :","✅ tout est bon" if j.get("ok") else "❌ à revoir")
           elif q=="gratuits": print("§ comptes en formule gratuite :",j.get("total"))
           elif q=="serveur_test":
             px=j.get("proxy") or {}; sv=j.get("serveur") or {}
@@ -302,8 +305,7 @@ jobs:
             print("§ proxys :",j.get("proxys"),"· prix lu",j.get("proxys_prix_lu"),"· actifs",j.get("proxys_actifs"),"· montants",", ".join(j.get("proxy_montants") or []) or "aucun")
             print("§ totaux (devises séparées) :",json.dumps(j.get("totaux") or {},ensure_ascii=False),"· comptes",j.get("comptes"),"· prochaine échéance",j.get("prochaine"))
             print("§ prix non lus :",j.get("prix_non_lus_n"),"·",", ".join(j.get("prix_non_lus") or []) or "aucun")
-            print("§ codes HTTP :",json.dumps((j.get("cles") or {}).get("codes") or {}))
-            for n,c in ((k,v) for k,v in (j.get("cles") or {}).items() if k!="codes"):
+            for n,c in (j.get("cles") or {}).items():
               c=c or {}
               print("§ clés",n,": haut",",".join(str(x) for x in c.get("haut") or []) or c.get("lu"),"· éléments",c.get("elements"),"· élément",",".join(str(x) for x in c.get("element") or []))
               for k,v in (c.get("sous") or {}).items(): print("§   sous-clés",n,k,":",",".join(str(x) for x in v))
