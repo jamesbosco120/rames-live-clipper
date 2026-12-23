@@ -233,7 +233,7 @@ jobs:
           elif q=="preparer":
             for f in j.get("fiches",[]): print("§ prête à publier ·",f.get("titre"),"·",f.get("prix"),"€ ·",f.get("categorie"))
             print("§ fiches passées à publier :",len(j.get("fiches",[])))
-          elif q=="ebay_lire": print("§ eBay (lecture seule) :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
+          elif q=="ebay_lire": print("§ eBay (lecture seule) : comptes",len(j.get("comptes") or []),"· détail chiffré")
           elif q=="ebay": print("§ annonces eBay mises dans la file du robot :",len(j.get("ajoutes",[])),"· déjà en file :",len(j.get("deja",[])))
           elif q=="verif_vente": print("§ vente :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           elif q=="stripe_webhook": print("§ webhook Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
@@ -328,7 +328,7 @@ jobs:
             if len(cs)==1: open(os.environ["RUNNER_TEMP"]+"/carte","w").write(str(cs[0].get("id")))
           else: print("§ Stripe :",json.dumps({k:v for k,v in j.items() if k!="ok"},ensure_ascii=False))
           PY
-          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = acne_photo ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ] || [ "$QUOI" = vinted_fenetre ] || [ "$QUOI" = etiquette_essai ] || [ "$QUOI" = robot_preuve ] || [ "$QUOI" = msg_erreurs ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
+          if { [ "$QUOI" = gratuits ] || [ "$QUOI" = acne_photo ] || [ "$QUOI" = serveur_lire ] || [ "$QUOI" = gemini_lire ] || [ "$QUOI" = vinted_fenetre ] || [ "$QUOI" = etiquette_essai ] || [ "$QUOI" = robot_preuve ] || [ "$QUOI" = msg_erreurs ] || [ "$QUOI" = ebay_lire ]; } && [ -n "$CLE_PUB" ] && [ "$c" = 200 ]; then
             printf %s "$CLE_PUB" | base64 -d > "$RUNNER_TEMP/pub.pem"; ks=$(openssl rand -hex 32)
             echo "§ CLE $(printf %s "$ks" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep | base64 -w0)"
             openssl enc -aes-256-cbc -pbkdf2 -salt -pass pass:"$ks" -in "$RUNNER_TEMP/ct.json" | base64 -w0 | fold -w 30000 | sed 's/^/§ DETAILP /'   # 18/12 : en morceaux (une ligne trop longue est coupée par GitHub)
