@@ -302,7 +302,8 @@ jobs:
             print("§ proxys :",j.get("proxys"),"· prix lu",j.get("proxys_prix_lu"),"· actifs",j.get("proxys_actifs"),"· montants",", ".join(j.get("proxy_montants") or []) or "aucun")
             print("§ totaux (devises séparées) :",json.dumps(j.get("totaux") or {},ensure_ascii=False),"· comptes",j.get("comptes"),"· prochaine échéance",j.get("prochaine"))
             print("§ prix non lus :",j.get("prix_non_lus_n"),"·",", ".join(j.get("prix_non_lus") or []) or "aucun")
-            for n,c in (j.get("cles") or {}).items():
+            print("§ codes HTTP :",json.dumps((j.get("cles") or {}).get("codes") or {}))
+            for n,c in ((k,v) for k,v in (j.get("cles") or {}).items() if k!="codes"):
               c=c or {}
               print("§ clés",n,": haut",",".join(str(x) for x in c.get("haut") or []) or c.get("lu"),"· éléments",c.get("elements"),"· élément",",".join(str(x) for x in c.get("element") or []))
               for k,v in (c.get("sous") or {}).items(): print("§   sous-clés",n,k,":",",".join(str(x) for x in v))
