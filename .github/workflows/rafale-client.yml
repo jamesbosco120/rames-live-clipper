@@ -1,0 +1,70 @@
+# Lanceur PUBLIC de l'aperçu « Rafale client » (mission de l'Architecte du 28/12/2026). Le code reste privé (rames-usine-dev,
+# apps/rafale-client, lu avec PRIVE_TOKEN). Lancement à la main seulement : aucune pull request ni aucun push ne lance rien.
+# Journal public filtré (lignes « § » seulement), aucun secret affiché, aucun artifact.
+# Secrets de ce dépôt utilisés : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, YT_CLIENT_ID, YT_CLIENT_SECRET.
+# SESSION_CLE et CHIFFRE_CLE sont créées UNE seule fois dans le Worker (jamais réécrites : sinon les clés IA chiffrées des clients seraient perdues).
+name: Rafale client – aperçu
+
+on:
+  workflow_dispatch:
+    inputs:
+      controle:
+        description: "Après l'envoi : vérifier que l'aperçu répond"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rafale-client
+  cancel-in-progress: false
+
+jobs:
+  envoi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-usine-dev
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests puis envoi (journal filtré)
+        working-directory: prive/apps/rafale-client
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+        run: |
+          set +e
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent"; exit 1; }; done
+          ok=1; for f in test*.mjs; do node --test "$f" > /dev/null 2>&1 || { echo "§ ❌ test en échec : $f"; ok=0; }; done
+          [ $ok -eq 1 ] || exit 1
+          echo "§ ✅ tests verts"
+          npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
+          rm -f "$RUNNER_TEMP/d.log"
+          [ $code -eq 0 ] && echo "§ ✅ envoyé sur Cloudflare" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
+          noms=$(npx -y wrangler@4 secret list --format json 2>/dev/null | node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{try{console.log(JSON.parse(t).map(x=>x.name).join(" "))}catch{console.log("")}})')
+          for v in SESSION_CLE CHIFFRE_CLE; do
+            if echo " $noms " | grep -q " $v "; then echo "§ ℹ $v déjà posée (gardée)"; else
+              openssl rand -base64 48 | tr -d '\n' | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && echo "§ ✅ $v créée" || echo "§ ❌ $v pas créée"; fi
+          done
+          if [ -n "$YT_CLIENT_ID" ] && [ -n "$YT_CLIENT_SECRET" ]; then
+            printf %s "$YT_CLIENT_ID" | npx -y wrangler@4 secret put GOOGLE_ID > /dev/null 2>&1 && printf %s "$YT_CLIENT_SECRET" | npx -y wrangler@4 secret put GOOGLE_SECRET > /dev/null 2>&1 && echo "§ ✅ connexion Google branchée" || echo "§ ❌ connexion Google pas branchée"
+          else echo "§ ⚠ YT_CLIENT_ID / YT_CLIENT_SECRET absents : connexion Google pas branchée"; fi
+      - name: Contrôle
+        if: ${{ inputs.controle }}
+        run: |
+          sleep 8
+          U="https://rafale-client.jamesbosco120.workers.dev"
+          c=$(curl -s -o /dev/null -w '%{http_code}' "$U/"); [ "$c" = "200" ] && echo "§ ✅ l'aperçu répond : $U" || echo "§ ⚠ l'aperçu répond $c"
+          c=$(curl -s -o /dev/null -w '%{http_code}' "$U/app"); [ "$c" = "303" ] && echo "§ ✅ /app fermé sans connexion" || echo "§ ❌ /app répond $c sans connexion"
+      - name: Ménage
+        if: always()
+        run: rm -rf prive "$RUNNER_TEMP"/*.log
