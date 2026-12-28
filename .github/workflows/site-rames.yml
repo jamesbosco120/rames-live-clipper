@@ -1,0 +1,40 @@
+# Lanceur PUBLIC « Site RAMES – mise en ligne » (28/12/2026) : envoie sites/<nom>/ de l'Usine DEV (dépôt privé) sur
+# Cloudflare Pages avec son propre script. Même modèle de sécurité que les autres lanceurs : lancement par le propriétaire
+# seulement, code privé lu avec PRIVE_TOKEN, journal public filtré (« § »), aucun artifact.
+# « apercu » = lien d'essai ; « en-ligne » = seulement après le oui de James.
+name: Site RAMES – mise en ligne
+on:
+  workflow_dispatch:
+    inputs:
+      site: { description: "Nom du dossier dans sites/", required: true }
+      mode: { description: "apercu ou en-ligne", required: true, type: choice, options: [apercu, en-ligne], default: apercu }
+permissions: { contents: read }
+concurrency: { group: site-rames, cancel-in-progress: false }
+jobs:
+  envoi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Code privé (clé cachée)
+        uses: actions/checkout@v4
+        with: { repository: jamesbosco120/rames-usine-dev, token: "${{ secrets.PRIVE_TOKEN }}", path: prive, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Envoi (journal filtré)
+        working-directory: prive
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SITE: ${{ inputs.site }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set +e
+          [[ "$SITE" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "§ ❌ nom de site refusé"; exit 1; }
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent"; exit 1; }; done
+          M=apercu; [ "$MODE" = en-ligne ] && M=prod
+          bash scripts/deploy.sh "$SITE" "$M" > "$RUNNER_TEMP/d.log" 2>&1; code=$?
+          [ $code -eq 0 ] && echo "§ ✅ site envoyé ($MODE)" || { echo "§ ❌ envoi refusé (code $code)"; grep -oE "\[code: [0-9]+\]" "$RUNNER_TEMP/d.log" | sort -u | sed 's/^/§ ℹ Cloudflare /'; }
+          rm -f "$RUNNER_TEMP/d.log"; exit $code
+      - name: Ménage
+        if: always()
+        run: rm -rf prive
