@@ -2,7 +2,7 @@
 # apps/rafale-client, lu avec PRIVE_TOKEN). Lancement à la main seulement : aucune pull request ni aucun push ne lance rien.
 # Journal public filtré (lignes « § » seulement), aucun secret affiché, aucun artifact.
 # Secrets de ce dépôt utilisés : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, YT_CLIENT_ID, YT_CLIENT_SECRET.
-# RAFALE_CLIENT_IG_ID et RAFALE_CLIENT_IG_SECRET (appli Meta « Rafale client », jamais celle du Rafale perso) : absents = Instagram reste caché.
+# RAFALE_CLIENT_IG_SECRET (clé de l'appli Meta « Rafale client », jamais celle du Rafale perso) : absente = Instagram reste caché.
 # SESSION_CLE et CHIFFRE_CLE sont créées UNE seule fois dans le Worker (jamais réécrites : sinon les clés IA chiffrées des clients seraient perdues).
 name: Rafale client – aperçu
 
@@ -42,7 +42,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          IG_ID: ${{ secrets.RAFALE_CLIENT_IG_ID }}
           IG_SECRET: ${{ secrets.RAFALE_CLIENT_IG_SECRET }}
         run: |
           set +e
@@ -61,9 +60,9 @@ jobs:
           if [ -n "$YT_CLIENT_ID" ] && [ -n "$YT_CLIENT_SECRET" ]; then
             printf %s "$YT_CLIENT_ID" | npx -y wrangler@4 secret put GOOGLE_ID > /dev/null 2>&1 && printf %s "$YT_CLIENT_SECRET" | npx -y wrangler@4 secret put GOOGLE_SECRET > /dev/null 2>&1 && echo "§ ✅ connexion Google branchée" || echo "§ ❌ connexion Google pas branchée"
           else echo "§ ⚠ YT_CLIENT_ID / YT_CLIENT_SECRET absents : connexion Google pas branchée"; fi
-          if [ -n "$IG_ID" ] && [ -n "$IG_SECRET" ]; then
-            printf %s "$IG_ID" | npx -y wrangler@4 secret put IG_APP_ID > /dev/null 2>&1 && printf %s "$IG_SECRET" | npx -y wrangler@4 secret put IG_APP_SECRET > /dev/null 2>&1 && echo "§ ✅ Instagram branché" || echo "§ ❌ Instagram pas branché"
-          else echo "§ ℹ clés Instagram absentes : Instagram reste caché"; fi
+          if [ -n "$IG_SECRET" ]; then
+            printf %s "$IG_SECRET" | npx -y wrangler@4 secret put IG_APP_SECRET > /dev/null 2>&1 && echo "§ ✅ Instagram branché" || echo "§ ❌ Instagram pas branché"
+          else echo "§ ℹ clé Instagram absente : Instagram reste caché"; fi
       - name: Contrôle
         if: ${{ inputs.controle }}
         run: |
