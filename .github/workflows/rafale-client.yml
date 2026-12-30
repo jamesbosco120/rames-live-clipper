@@ -3,6 +3,7 @@
 # Journal public filtré (lignes « § » seulement), aucun secret affiché, aucun artifact.
 # Secrets de ce dépôt utilisés : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, YT_CLIENT_ID, YT_CLIENT_SECRET.
 # RAFALE_CLIENT_IG_SECRET (clé de l'appli Meta « Rafale client », jamais celle du Rafale perso) : absente = Instagram reste caché.
+# RAFALE_CLIENT_TIKTOK_KEY et RAFALE_CLIENT_TIKTOK_SECRET (appli TikTok « Rafale ») : absentes = TikTok reste caché.
 # SESSION_CLE et CHIFFRE_CLE sont créées UNE seule fois dans le Worker (jamais réécrites : sinon les clés IA chiffrées des clients seraient perdues).
 name: Rafale client – aperçu
 
@@ -43,6 +44,8 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           IG_SECRET: ${{ secrets.RAFALE_CLIENT_IG_SECRET }}
+          TT_CLE: ${{ secrets.RAFALE_CLIENT_TIKTOK_KEY }}
+          TT_SECRET: ${{ secrets.RAFALE_CLIENT_TIKTOK_SECRET }}
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent"; exit 1; }; done
@@ -63,6 +66,9 @@ jobs:
           if [ -n "$IG_SECRET" ]; then
             printf %s "$IG_SECRET" | npx -y wrangler@4 secret put IG_APP_SECRET > /dev/null 2>&1 && echo "§ ✅ Instagram branché" || echo "§ ❌ Instagram pas branché"
           else echo "§ ℹ clé Instagram absente : Instagram reste caché"; fi
+          if [ -n "$TT_CLE" ] && [ -n "$TT_SECRET" ]; then
+            printf %s "$TT_CLE" | npx -y wrangler@4 secret put TIKTOK_CLIENT_KEY > /dev/null 2>&1 && printf %s "$TT_SECRET" | npx -y wrangler@4 secret put TIKTOK_CLIENT_SECRET > /dev/null 2>&1 && echo "§ ✅ TikTok branché" || echo "§ ❌ TikTok pas branché"
+          else echo "§ ℹ clés TikTok absentes : TikTok reste caché"; fi
       - name: Contrôle
         if: ${{ inputs.controle }}
         run: |
