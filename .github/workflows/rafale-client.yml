@@ -66,6 +66,7 @@ jobs:
           if [ -n "$IG_SECRET" ]; then
             printf %s "$IG_SECRET" | npx -y wrangler@4 secret put IG_APP_SECRET > /dev/null 2>&1 && echo "§ ✅ Instagram branché" || echo "§ ❌ Instagram pas branché"
           else echo "§ ℹ clé Instagram absente : Instagram reste caché"; fi
+          TT_CLE=$(printf %s "$TT_CLE" | tr -d '[:space:]'); TT_SECRET=$(printf %s "$TT_SECRET" | tr -d '[:space:]') # espace ou retour à la ligne collé par erreur
           if [ -n "$TT_CLE" ] && [ -n "$TT_SECRET" ]; then
             printf %s "$TT_CLE" | npx -y wrangler@4 secret put TIKTOK_CLIENT_KEY > /dev/null 2>&1 && printf %s "$TT_SECRET" | npx -y wrangler@4 secret put TIKTOK_CLIENT_SECRET > /dev/null 2>&1 && echo "§ ✅ TikTok branché" || echo "§ ❌ TikTok pas branché"
           else echo "§ ℹ clés TikTok absentes : TikTok reste caché"; fi
