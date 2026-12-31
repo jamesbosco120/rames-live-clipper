@@ -81,7 +81,7 @@ jobs:
             mode=test; case "$ST_CLE" in *_live_*) mode=live;; esac
             pose=0; echo " $noms " | grep -q " STRIPE_WEBHOOK_$mode " && pose=1 # témoin : le secret du webhook de CE mode est déjà dans le Worker
             F="$RUNNER_TEMP/webhook.txt"; rm -f "$F"
-            STRIPE_CLE="$ST_CLE" WEBHOOK_POSE=$pose node stripe-preparer.mjs https://rafale-client.jamesbosco120.workers.dev "$F" 2>/dev/null | grep '^§'
+            STRIPE_CLE="$ST_CLE" WEBHOOK_POSE=$pose node stripe-preparer.mjs https://rafale.ramesrd.com "$F" 2>/dev/null | grep '^§'
             if [ "${PIPESTATUS[0]}" -eq 0 ]; then
               bon=1
               if [ -s "$F" ]; then
@@ -96,9 +96,9 @@ jobs:
       - name: Contrôle
         if: ${{ inputs.controle }}
         run: |
-          sleep 8
-          U="https://rafale-client.jamesbosco120.workers.dev"
-          c=$(curl -s -o /dev/null -w '%{http_code}' "$U/"); [ "$c" = "200" ] && echo "§ ✅ l'aperçu répond : $U" || echo "§ ⚠ l'aperçu répond $c"
+          U="https://rafale.ramesrd.com"
+          for i in $(seq 1 20); do sleep 8; c=$(curl -s -o /dev/null -w '%{http_code}' "$U/") || true; [ "$c" = "200" ] && break; done # adresse neuve : le certificat peut prendre 2 min
+          [ "$c" = "200" ] && echo "§ ✅ l'aperçu répond : $U" || echo "§ ⚠ l'aperçu répond $c"
           c=$(curl -s -o /dev/null -w '%{http_code}' "$U/app"); [ "$c" = "303" ] && echo "§ ✅ /app fermé sans connexion" || echo "§ ❌ /app répond $c sans connexion"
       - name: Essai Stripe (mode test seulement)
         if: ${{ inputs.essai_stripe }}
@@ -107,7 +107,7 @@ jobs:
           STRIPE_CLE: ${{ secrets.RAFALE_CLIENT_STRIPE_CLE }}
         run: |
           set +e
-          node stripe-essai.mjs https://rafale-client.jamesbosco120.workers.dev 2>/dev/null | grep '^§'
+          node stripe-essai.mjs https://rafale.ramesrd.com 2>/dev/null | grep '^§'
           exit "${PIPESTATUS[0]}"
       - name: Ménage
         if: always()
