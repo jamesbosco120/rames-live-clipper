@@ -15,6 +15,10 @@ on:
         description: "Après l'envoi : vérifier que l'aperçu répond"
         type: boolean
         default: true
+      essai_stripe:
+        description: "Essai complet de l'abonnement avec Stripe en mode test"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -96,6 +100,15 @@ jobs:
           U="https://rafale-client.jamesbosco120.workers.dev"
           c=$(curl -s -o /dev/null -w '%{http_code}' "$U/"); [ "$c" = "200" ] && echo "§ ✅ l'aperçu répond : $U" || echo "§ ⚠ l'aperçu répond $c"
           c=$(curl -s -o /dev/null -w '%{http_code}' "$U/app"); [ "$c" = "303" ] && echo "§ ✅ /app fermé sans connexion" || echo "§ ❌ /app répond $c sans connexion"
+      - name: Essai Stripe (mode test seulement)
+        if: ${{ inputs.essai_stripe }}
+        working-directory: prive/apps/rafale-client
+        env:
+          STRIPE_CLE: ${{ secrets.RAFALE_CLIENT_STRIPE_CLE }}
+        run: |
+          set +e
+          node stripe-essai.mjs https://rafale-client.jamesbosco120.workers.dev 2>/dev/null | grep '^§'
+          exit "${PIPESTATUS[0]}"
       - name: Ménage
         if: always()
         run: rm -rf prive "$RUNNER_TEMP"/*.log "$RUNNER_TEMP"/webhook.txt
