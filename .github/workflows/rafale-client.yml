@@ -4,6 +4,7 @@
 # Secrets de ce dépôt utilisés : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, YT_CLIENT_ID, YT_CLIENT_SECRET.
 # RAFALE_CLIENT_IG_SECRET (clé de l'appli Meta « Rafale client », jamais celle du Rafale perso) : absente = Instagram reste caché.
 # RAFALE_CLIENT_TIKTOK_KEY et RAFALE_CLIENT_TIKTOK_SECRET (appli TikTok « Rafale ») : absentes = TikTok reste caché.
+# RAFALE_CLIENT_STRIPE_CLE (abonnement ; clé de test d'abord) : absente = vente impossible.
 # SESSION_CLE et CHIFFRE_CLE sont créées UNE seule fois dans le Worker (jamais réécrites : sinon les clés IA chiffrées des clients seraient perdues).
 name: Rafale client – aperçu
 
@@ -46,6 +47,7 @@ jobs:
           IG_SECRET: ${{ secrets.RAFALE_CLIENT_IG_SECRET }}
           TT_CLE: ${{ secrets.RAFALE_CLIENT_TIKTOK_KEY }}
           TT_SECRET: ${{ secrets.RAFALE_CLIENT_TIKTOK_SECRET }}
+          ST_CLE: ${{ secrets.RAFALE_CLIENT_STRIPE_CLE }}
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent"; exit 1; }; done
@@ -70,6 +72,23 @@ jobs:
           if [ -n "$TT_CLE" ] && [ -n "$TT_SECRET" ]; then
             printf %s "$TT_CLE" | npx -y wrangler@4 secret put TIKTOK_CLIENT_KEY > /dev/null 2>&1 && printf %s "$TT_SECRET" | npx -y wrangler@4 secret put TIKTOK_CLIENT_SECRET > /dev/null 2>&1 && echo "§ ✅ TikTok branché" || echo "§ ❌ TikTok pas branché"
           else echo "§ ℹ clés TikTok absentes : TikTok reste caché"; fi
+          ST_CLE=$(printf %s "$ST_CLE" | tr -d '[:space:]')
+          if [ -n "$ST_CLE" ]; then
+            mode=test; case "$ST_CLE" in *_live_*) mode=live;; esac
+            pose=0; echo " $noms " | grep -q " STRIPE_WEBHOOK_$mode " && pose=1 # témoin : le secret du webhook de CE mode est déjà dans le Worker
+            F="$RUNNER_TEMP/webhook.txt"; rm -f "$F"
+            STRIPE_CLE="$ST_CLE" WEBHOOK_POSE=$pose node stripe-preparer.mjs https://rafale-client.jamesbosco120.workers.dev "$F" 2>/dev/null | grep '^§'
+            if [ "${PIPESTATUS[0]}" -eq 0 ]; then
+              bon=1
+              if [ -s "$F" ]; then
+                autre=live; [ $mode = live ] && autre=test
+                npx -y wrangler@4 secret put STRIPE_WEBHOOK < "$F" > /dev/null 2>&1 && printf oui | npx -y wrangler@4 secret put "STRIPE_WEBHOOK_$mode" > /dev/null 2>&1 || bon=0
+                echo " $noms " | grep -q " STRIPE_WEBHOOK_$autre " && printf 'y\n' | npx -y wrangler@4 secret delete "STRIPE_WEBHOOK_$autre" > /dev/null 2>&1
+              fi
+              rm -f "$F"
+              [ $bon -eq 1 ] && printf %s "$ST_CLE" | npx -y wrangler@4 secret put STRIPE_CLE > /dev/null 2>&1 && echo "§ ✅ Stripe branché (vente ouverte seulement par VENTE_OUVERTE)" || echo "§ ❌ Stripe pas branché"
+            fi
+          else echo "§ ℹ clé Stripe absente : vente impossible"; fi
       - name: Contrôle
         if: ${{ inputs.controle }}
         run: |
@@ -79,4 +98,4 @@ jobs:
           c=$(curl -s -o /dev/null -w '%{http_code}' "$U/app"); [ "$c" = "303" ] && echo "§ ✅ /app fermé sans connexion" || echo "§ ❌ /app répond $c sans connexion"
       - name: Ménage
         if: always()
-        run: rm -rf prive "$RUNNER_TEMP"/*.log
+        run: rm -rf prive "$RUNNER_TEMP"/*.log "$RUNNER_TEMP"/webhook.txt
