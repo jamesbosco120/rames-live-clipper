@@ -4,6 +4,7 @@
 # Secrets de ce dépôt utilisés : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, YT_CLIENT_ID, YT_CLIENT_SECRET.
 # RAFALE_CLIENT_IG_SECRET (clé de l'appli Meta « Rafale client », jamais celle du Rafale perso) : absente = Instagram reste caché.
 # RAFALE_CLIENT_TIKTOK_KEY et RAFALE_CLIENT_TIKTOK_SECRET (appli TikTok « Rafale ») : absentes = TikTok reste caché.
+# RAFALE_CLIENT_CONTACT (e-mail de contact affiché sur le site) : absent = pas d'envoi.
 # RAFALE_CLIENT_STRIPE_CLE (abonnement ; clé de test d'abord) : absente = vente impossible.
 # SESSION_CLE et CHIFFRE_CLE sont créées UNE seule fois dans le Worker (jamais réécrites : sinon les clés IA chiffrées des clients seraient perdues).
 name: Rafale client – aperçu
@@ -52,12 +53,15 @@ jobs:
           TT_CLE: ${{ secrets.RAFALE_CLIENT_TIKTOK_KEY }}
           TT_SECRET: ${{ secrets.RAFALE_CLIENT_TIKTOK_SECRET }}
           ST_CLE: ${{ secrets.RAFALE_CLIENT_STRIPE_CLE }}
+          CONTACT: ${{ secrets.RAFALE_CLIENT_CONTACT }}
         run: |
           set +e
-          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent"; exit 1; }; done
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CONTACT; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent"; exit 1; }; done
           ok=1; for f in test*.mjs; do node --test "$f" > /dev/null 2>&1 || { echo "§ ❌ test en échec : $f"; ok=0; }; done
           [ $ok -eq 1 ] || exit 1
           echo "§ ✅ tests verts"
+          # Posé AVANT l'envoi : les pages publiques affichent cette adresse (obligatoire pour TikTok).
+          printf %s "$CONTACT" | tr -d '[:space:]' | npx -y wrangler@4 secret put CONTACT > /dev/null 2>&1 && echo "§ ✅ e-mail de contact posé" || { echo "§ ❌ e-mail de contact pas posé"; exit 1; }
           npx -y wrangler@4 deploy > "$RUNNER_TEMP/d.log" 2>&1; code=$?
           rm -f "$RUNNER_TEMP/d.log"
           [ $code -eq 0 ] && echo "§ ✅ envoyé sur Cloudflare" || { echo "§ ❌ envoi refusé par Cloudflare (code $code)"; exit 1; }
