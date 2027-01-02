@@ -1,7 +1,8 @@
 # Lanceur PUBLIC de l'aperçu « Rafale client » (mission de l'Architecte du 28/12/2026). Le code reste privé (rames-usine-dev,
 # apps/rafale-client, lu avec PRIVE_TOKEN). Lancement à la main seulement : aucune pull request ni aucun push ne lance rien.
 # Journal public filtré (lignes « § » seulement), aucun secret affiché, aucun artifact.
-# Secrets de ce dépôt utilisés : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, YT_CLIENT_ID, YT_CLIENT_SECRET.
+# Secrets de ce dépôt utilisés : PRIVE_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+# RAFALE_CLIENT_GOOGLE_SECRET (projet Google « rafale-public », à part du Rafale perso depuis le 02/01/2027 ; jamais YT_CLIENT_*) : absente = la connexion Google en place ne bouge pas.
 # RAFALE_CLIENT_IG_SECRET (clé de l'appli Meta « Rafale client », jamais celle du Rafale perso) : absente = Instagram reste caché.
 # RAFALE_CLIENT_TIKTOK_KEY et RAFALE_CLIENT_TIKTOK_SECRET (appli TikTok « Rafale ») : absentes = TikTok reste caché.
 # RAFALE_CLIENT_CONTACT (e-mail de contact affiché sur le site) : absent = pas d'envoi.
@@ -47,8 +48,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          # Identifiant public (visible dans l'adresse de la page Google), pas un secret.
+          GG_ID: 108181513169-enmbjepfv2tc7c5ro0055a2rm708p5af.apps.googleusercontent.com
+          GG_SECRET: ${{ secrets.RAFALE_CLIENT_GOOGLE_SECRET }}
           IG_SECRET: ${{ secrets.RAFALE_CLIENT_IG_SECRET }}
           TT_CLE: ${{ secrets.RAFALE_CLIENT_TIKTOK_KEY }}
           TT_SECRET: ${{ secrets.RAFALE_CLIENT_TIKTOK_SECRET }}
@@ -70,9 +72,10 @@ jobs:
             if echo " $noms " | grep -q " $v "; then echo "§ ℹ $v déjà posée (gardée)"; else
               openssl rand -base64 48 | tr -d '\n' | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && echo "§ ✅ $v créée" || echo "§ ❌ $v pas créée"; fi
           done
-          if [ -n "$YT_CLIENT_ID" ] && [ -n "$YT_CLIENT_SECRET" ]; then
-            printf %s "$YT_CLIENT_ID" | npx -y wrangler@4 secret put GOOGLE_ID > /dev/null 2>&1 && printf %s "$YT_CLIENT_SECRET" | npx -y wrangler@4 secret put GOOGLE_SECRET > /dev/null 2>&1 && echo "§ ✅ connexion Google branchée" || echo "§ ❌ connexion Google pas branchée"
-          else echo "§ ⚠ YT_CLIENT_ID / YT_CLIENT_SECRET absents : connexion Google pas branchée"; fi
+          GG_SECRET=$(printf %s "$GG_SECRET" | tr -d '[:space:]') # espace ou retour à la ligne collé par erreur
+          if [ -n "$GG_SECRET" ]; then
+            printf %s "$GG_ID" | npx -y wrangler@4 secret put GOOGLE_ID > /dev/null 2>&1 && printf %s "$GG_SECRET" | npx -y wrangler@4 secret put GOOGLE_SECRET > /dev/null 2>&1 && echo "§ ✅ connexion Google branchée (projet rafale-public)" || echo "§ ❌ connexion Google pas branchée"
+          else echo "§ ⚠ RAFALE_CLIENT_GOOGLE_SECRET absente : connexion Google inchangée"; fi
           if [ -n "$IG_SECRET" ]; then
             printf %s "$IG_SECRET" | npx -y wrangler@4 secret put IG_APP_SECRET > /dev/null 2>&1 && echo "§ ✅ Instagram branché" || echo "§ ❌ Instagram pas branché"
           else echo "§ ℹ clé Instagram absente : Instagram reste caché"; fi
