@@ -43,11 +43,12 @@ jobs:
           TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          DISCORD_LIVE_WEBHOOK: ${{ secrets.DISCORD_LIVE_WEBHOOK }}
           CARNET: ${{ inputs.carnet }}
         run: |
           set +e
           for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do [ -n "${!v}" ] || { echo "§ ❌ secret $v absent de ce dépôt public"; exit 1; }; done
-          t="test.mjs test-sondage.mjs"; [ -f test-titre.mjs ] && t="$t test-titre.mjs"; [ -f test-touches.mjs ] && t="$t test-touches.mjs"
+          t="test.mjs test-sondage.mjs"; [ -f test-titre.mjs ] && t="$t test-titre.mjs"; [ -f test-touches.mjs ] && t="$t test-touches.mjs"; [ -f test-annonce.mjs ] && t="$t test-annonce.mjs"
           node --test $t > /dev/null 2>&1 || { echo "§ ❌ tests du relais en échec : rien envoyé"; exit 1; }
           echo "§ ✅ tests verts"
           # 13/12 (audit, A2) : le relais a son propre carnet. Le script privé choisit le carnet de cet envoi (nombres seulement dans le journal).
@@ -72,6 +73,12 @@ jobs:
             [ -n "${!v}" ] || { echo "§ ⚠ secret $v absent : titre YouTube pas encore prêt"; continue; }
             printf %s "${!v}" | npx -y wrangler@4 secret put "$v" > /dev/null 2>&1 && echo "§ ✅ $v posé dans le relais" || echo "§ ⚠ $v pas posé"
           done
+          # 02/01/2027 : annonce Discord du live avec la bonne miniature (adresse du webhook = clé, jamais affichée)
+          if [ -n "$DISCORD_LIVE_WEBHOOK" ]; then
+            printf %s "$DISCORD_LIVE_WEBHOOK" | npx -y wrangler@4 secret put DISCORD_LIVE_WEBHOOK > /dev/null 2>&1 && echo "§ ✅ clé Discord posée dans le relais" || echo "§ ❌ clé Discord pas posée"
+            c=$(curl -s -o /dev/null -w "%{http_code}" "$DISCORD_LIVE_WEBHOOK")   # lecture seule : n'envoie aucun message
+            [ "$c" = "200" ] && echo "§ ✅ Discord reconnaît la clé" || echo "§ ❌ Discord ne reconnaît pas la clé (réponse $c)"
+          else echo "§ ⚠ secret DISCORD_LIVE_WEBHOOK absent : pas d'annonce Discord par le relais"; fi
           sleep 5
           # 23/11 : on fige d'abord les clés (touches Stream Deck + EventSub) avec l'ANCIEN secret encore en place,
           # puis seulement on pose le nouveau secret de l'appli Twitch (s'il est dans ce dépôt).
@@ -87,6 +94,8 @@ jobs:
           # 13/12 (audit sécurité) : la page d'autorisation Twitch demande une clé. Sans clé : 403 attendu.
           c=$(curl -s -o /dev/null -w "%{http_code}" "https://live-relais.jamesbosco120.workers.dev/twitch/autoriser?k=essai")
           [ "$c" = "403" ] && echo "§ ✅ page d'autorisation Twitch en ligne (clé exigée)" || echo "§ ⚠ page d'autorisation Twitch : réponse $c (403 attendu)"
+          c=$(curl -s -o /dev/null -w "%{http_code} %{content_type}" "https://live-relais.jamesbosco120.workers.dev/miniatures/gta.jpg")
+          [ "$c" = "200 image/jpeg" ] && echo "§ ✅ miniatures des lives en ligne" || echo "§ ⚠ miniatures : réponse $c"
           c=$(curl -s -o /dev/null -w "%{http_code}" "https://live-relais.jamesbosco120.workers.dev/titre?k=essai&jeu=gta")
           [ "$c" = "403" ] && echo "§ ✅ adresse /titre en ligne (clé exigée)" || echo "§ ⚠ adresse /titre : réponse $c (403 attendu)"
       - name: Ménage
