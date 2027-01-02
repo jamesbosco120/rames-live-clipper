@@ -1,0 +1,69 @@
+# Lanceur PUBLIC de la « Roue de secours » (James, 02/01/2027). Chaque matin : si Claude a travaillé depuis 48 h, les robots
+# dorment ; sinon ils contrôlent le calendrier, rangent le Drive et envoient le résumé du matin. Code privé, journal « § ».
+# Chaque dimanche : copie du code dans Drive > Sauvegardes (privé).
+# Veilleur : GitHub coupe les horloges d'un dépôt public après 60 jours sans activité. Chaque jour on ré-arme les
+# horloges encore ACTIVES (jamais celles que James a mises en pause), pour que Rafale continue sans personne.
+name: Roue de secours
+
+on:
+  schedule:
+    - cron: "41 7 * * *"      # 08:41 à Paris (heure d'hiver), 09:41 en été
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "essai = fait comme si Claude était absent, n'envoie rien"
+        type: choice
+        options: [essai, normal, copie]
+        default: essai
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: roue-de-secours
+  cancel-in-progress: false
+
+jobs:
+  passage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Garder les horloges allumées
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=0
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" --jq '.workflows[] | select(.state=="active") | .id'); do
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$id/enable" > /dev/null && n=$((n+1))
+          done
+          echo "§ ⏰ $n horloges gardées allumées"
+      - name: Code privé (clé cachée)
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          repository: jamesbosco120/rames-clip-factory
+          token: ${{ secrets.PRIVE_TOKEN }}
+          path: prive
+          persist-credentials: false
+      - name: Passage (journal filtré)
+        if: always()
+        working-directory: prive
+        env:
+          MODE: ${{ inputs.mode || 'normal' }}
+          PRIVE_TOKEN: ${{ secrets.PRIVE_TOKEN }}
+          BRAIN_TOKEN: ${{ secrets.BRAIN_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          RAMES_DRIVE_RELAY_URL: ${{ secrets.RAMES_DRIVE_RELAY_URL }}
+          RAMES_DRIVE_RELAY_KEY: ${{ secrets.RAMES_DRIVE_RELAY_KEY }}
+        run: |
+          set +e
+          bash scripts/public/roue-de-secours.sh "$MODE" > "$RUNNER_TEMP/detail.log" 2>&1
+          code=$?
+          grep '^§ ' "$RUNNER_TEMP/detail.log"
+          rm -f "$RUNNER_TEMP/detail.log"
+          [ $code -eq 0 ] && echo "✅ Terminé" || echo "❌ Échec (code $code) : détails gardés privés"
+          exit $code
+      - name: Ménage
+        if: always()
+        run: rm -rf prive "$RUNNER_TEMP"/*.log "$RUNNER_TEMP"/brain "$RUNNER_TEMP"/copie-code
