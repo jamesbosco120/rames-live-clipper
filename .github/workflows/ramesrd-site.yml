@@ -46,12 +46,15 @@ jobs:
           fi
           rm -f "$RUNNER_TEMP/d.log"
           echo "§ ✅ envoyé sur Cloudflare"
+          # 02/01/2027 : la page de vente vit sur stockparti.ramesrd.com ; ramesrd.com et www y renvoient (301).
           for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            c=$(curl -s -o /dev/null -w '%{http_code}' https://ramesrd.com/); [ "$c" = 200 ] && break; sleep 10
+            c=$(curl -s -o /dev/null -w '%{http_code}' https://stockparti.ramesrd.com/); [ "$c" = 200 ] && break; sleep 10
           done
-          curl -s https://ramesrd.com/ | grep -q "RAMES Studio" && echo "§ ✅ ramesrd.com répond" || { echo "§ ❌ ramesrd.com : réponse $c"; exit 1; }
-          w=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://www.ramesrd.com/)
-          [ "$w" = "301 https://ramesrd.com/" ] && echo "§ ✅ www redirige vers ramesrd.com" || echo "§ ⚠ www : $w"
+          curl -s https://stockparti.ramesrd.com/ | grep -q "StockParti" && echo "§ ✅ stockparti.ramesrd.com répond" || { echo "§ ❌ stockparti.ramesrd.com : réponse $c"; exit 1; }
+          for d in ramesrd.com www.ramesrd.com; do
+            w=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "https://$d/?s=ig")
+            [ "$w" = "301 https://stockparti.ramesrd.com/?s=ig" ] && echo "§ ✅ $d renvoie vers StockParti" || echo "§ ⚠ $d : $w"
+          done
       - name: Ménage
         if: always()
         run: rm -rf prive

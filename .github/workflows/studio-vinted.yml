@@ -125,7 +125,7 @@ jobs:
           [ $n -eq 3 ] && echo "§ ✅ clés eBay rangées" || echo "§ ℹ clés eBay : $n/3 (onglet eBay « Bientôt » tant qu'il en manque)"
           sleep 8
           h=$(curl -s https://studio.ramesrd.com/vinted)
-          echo "$h" | grep -q "Studio Vinted" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
+          echo "$h" | grep -q "StockParti" && echo "§ ✅ l'appli répond" || { echo "§ ❌ l'appli ne répond pas"; exit 1; }
           c=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/api/tout)
           [ "$c" = 401 ] && echo "§ ✅ base fermée sans connexion" || { echo "§ ❌ base : réponse $c au lieu de 401"; exit 1; }
           c=$(curl -s -o /dev/null -w '%{http_code}' https://studio.ramesrd.com/vinted/plateformes/api/etat)
